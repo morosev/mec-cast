@@ -45,12 +45,13 @@ class TestMissingRoles:
         join(registry, NodeType.EDGE, "mec01", subscribed=True)
         assert "WF_CLIENT_ABSENT" in codes(registry, make_run())
 
-    def test_a_missing_gnb_is_a_warning_not_an_error(self):
+    def test_a_missing_du_or_cu_is_a_warning_not_an_error(self):
         registry = Registry()
         join(registry, NodeType.CLIENT, "ue01", streaming=True)
         join(registry, NodeType.EDGE, "mec01", subscribed=True)
-        gnb = [f for f in diagnose(registry, make_run()) if f.code == "WF_GNB_ABSENT"]
-        assert gnb and gnb[0].severity == "warn"
+        found = {f.code: f for f in diagnose(registry, make_run())}
+        for code in ("WF_DU_ABSENT", "WF_CU_ABSENT"):
+            assert code in found and found[code].severity == "warn", code
 
     def test_nothing_is_reported_when_no_run_is_active(self):
         # An idle platform with no nodes is not a fault.
@@ -142,61 +143,81 @@ class TestSilentFailures:
         assert "WF_NO_FRAMES" not in codes(registry, make_run())
 
 
-class TestGnb:
+class TestRanCollectors:
     def test_a_silent_collector_is_reported(self):
         registry = Registry()
-        join(registry, NodeType.GNB, "gnb01", counters={"datagrams": 10})
+        join(registry, NodeType.DU, "du01", counters={"datagrams": 10})
         registry.snapshot_counters()
         registry.on_status(
-            "gnb-gnb01-0",
+            "du-du01-0",
             StatusPayload(
-                node_type=NodeType.GNB,
+                node_type=NodeType.DU,
                 state=NodeState.RUNNING,
                 run_id=make_run().run_id,
                 counters={"datagrams": 10},
             ),
         )
-        assert "WF_GNB_SILENT" in codes(registry, make_run())
+        assert "WF_DU_SILENT" in codes(registry, make_run())
 
     def test_a_counter_reset_at_run_start_is_not_silence(self):
         """Idle count 120, then the run's own count restarting at 9: a reset,
-        not a flat counter. This raised WF_GNB_SILENT on a collector receiving
+        not a flat counter. This raised the silent finding on a collector receiving
         at full rate, on the first pass after every run start."""
         registry = Registry()
         join(
             registry,
-            NodeType.GNB,
-            "gnb01",
+            NodeType.DU,
+            "du01",
             state=NodeState.IDLE,
             run_id=None,
             counters={"datagrams": 120},
         )
         registry.snapshot_counters()
         registry.on_status(
-            "gnb-gnb01-0",
+            "du-du01-0",
             StatusPayload(
-                node_type=NodeType.GNB,
+                node_type=NodeType.DU,
                 state=NodeState.RUNNING,
                 run_id=make_run().run_id,
                 counters={"datagrams": 9},
             ),
         )
-        assert "WF_GNB_SILENT" not in codes(registry, make_run())
+        assert "WF_DU_SILENT" not in codes(registry, make_run())
 
     def test_a_busy_collector_is_not_reported(self):
         registry = Registry()
-        join(registry, NodeType.GNB, "gnb01", counters={"datagrams": 10})
+        join(registry, NodeType.DU, "du01", counters={"datagrams": 10})
         registry.snapshot_counters()
         registry.on_status(
-            "gnb-gnb01-0",
+            "du-du01-0",
             StatusPayload(
-                node_type=NodeType.GNB,
+                node_type=NodeType.DU,
                 state=NodeState.RUNNING,
                 run_id=make_run().run_id,
                 counters={"datagrams": 99},
             ),
         )
-        assert "WF_GNB_SILENT" not in codes(registry, make_run())
+        assert "WF_DU_SILENT" not in codes(registry, make_run())
+
+    def test_a_silent_cu_collector_is_reported_as_the_cu(self):
+        # Each component's collector is judged on its own: the finding and
+        # its remedy name the CU and its config, not the DU's.
+        registry = Registry()
+        join(registry, NodeType.CU, "cu01", counters={"datagrams": 4})
+        registry.snapshot_counters()
+        registry.on_status(
+            "cu-cu01-0",
+            StatusPayload(
+                node_type=NodeType.CU,
+                state=NodeState.RUNNING,
+                run_id=make_run().run_id,
+                counters={"datagrams": 4},
+            ),
+        )
+        found = {f.code: f for f in diagnose(registry, make_run())}
+        assert "WF_CU_SILENT" in found
+        assert "cu.mec-cast.yml" in found["WF_CU_SILENT"].remedy
+        assert "WF_DU_SILENT" not in found
 
 
 class TestConsistency:
@@ -342,7 +363,7 @@ class TestRenderer:
         assert "WF_RENDER_STARVED" not in codes(self._registry_with(60), make_run())
 
     def test_a_missing_renderer_is_not_reported_at_all(self):
-        # Unlike the gNB there is not even a warning: a run with no viewer is
+        # Unlike the DU and CU there is not even a warning: a run with no viewer is
         # the normal case, not a degraded one.
         registry = Registry()
         join(registry, NodeType.CLIENT, "ue01", streaming=True)
@@ -470,8 +491,8 @@ class TestE2Xapp:
         registry = Registry()
         join(
             registry,
-            NodeType.GNB,
-            "gnb01",
+            NodeType.DU,
+            "du01",
             counters={"datagrams": 1, "ue_dl_throughput_bps": json_dl},
         )
         join(

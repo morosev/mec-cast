@@ -69,7 +69,7 @@ services:
       RUN_ID: ${RUN_ID:-dev-run}
       RUNS_DIR: /runs
       LOGGING_URL: http://logging:8000
-      # Which zone (a gNB, its UEs and its edge) this node reports. Empty
+      # Which zone (a DU, its UEs and its edge) this node reports. Empty
       # unless the deployment declares a topology; see
       # docs/operations/admin-service.md.
       ZONE: ${ZONE:-}

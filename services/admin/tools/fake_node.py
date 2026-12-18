@@ -8,7 +8,7 @@ touched.
 
     python tools/fake_node.py --type client --host ue01
     python tools/fake_node.py --type edge --host mec01 --autostart
-    python tools/fake_node.py --type gnb --host gnb01 --autostart
+    python tools/fake_node.py --type du --host du01 --autostart
 
 Add ``--misbehave qos`` to make a client claim best_effort while the edge is
 reliable, which is how the WF_QOS_MISMATCH diagnostic is exercised.
@@ -73,7 +73,7 @@ class FakeNode:
             if self.misbehave == "nopeer":
                 return []
             return [p.Peer(peer_id="/mec_cast_lidar_client", last_seen_ns=p.now_ns())]
-        if self.node_type is p.NodeType.GNB:
+        if self.node_type is p.NodeType.DU:
             return [p.Peer(peer_id="rnti=17921", detail={"pci": 1, "cqi": 15})]
         return []
 

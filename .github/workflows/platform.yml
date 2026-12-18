@@ -117,7 +117,7 @@ jobs:
       # The normaliser against ran/schema/vectors.json, and tools/ran_join.py.
       - run: pytest -q
         working-directory: ran/py
-      # The xApp, including against gnb-sim's E2 feed in-process.
+      # The xApp, including against ran-sim's E2 feed in-process.
       - run: pytest -q
         working-directory: ran/xapp
 

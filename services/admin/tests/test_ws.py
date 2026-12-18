@@ -5,6 +5,7 @@ No containers and no database — `TestClient` drives the real app.
 
 from __future__ import annotations
 
+import contextlib
 import json
 
 from mec_cast_admin import protocol as p
@@ -308,17 +309,57 @@ class TestCommands:
         assert row["sites"][b]["path"] == f"runs/{run_id}/pub-1"
         assert row["sites"][a]["role"] == "client"
 
-    def test_a_node_without_out_leaf_falls_back_to_the_derived_path(self, client):
-        # The gNB collector predates out_leaf and stays single-instance; its
-        # site path is still derived from the node type.
+    def test_the_du_and_cu_collectors_name_their_own_folders(self, client):
+        # One collector per RAN component, each reporting its own leaf, so a
+        # DU and a CU in one run never share a directory.
         run = client.post("/api/v1/runs", json={}).json()
         run_id = run["run_id"]
-        node = p.node_id(p.NodeType.GNB, "gnb01", 0)
+        with contextlib.ExitStack() as stack:
+            nodes = {}
+            for node_type, host in ((p.NodeType.DU, "du01"), (p.NodeType.CU, "cu01")):
+                node = p.node_id(node_type, host, 0)
+                sock = stack.enter_context(client.websocket_connect("/ws/node"))
+                send(
+                    sock,
+                    p.MessageType.HELLO,
+                    p.HelloPayload(node_type=node_type, node_id=node, host=host),
+                    node_id=node,
+                )
+                recv(sock)
+                nodes[node] = (node_type, sock)
+            client.post(f"/api/v1/runs/{run_id}/start")
+            for node, (node_type, sock) in nodes.items():
+                recv_type(sock, p.MessageType.COMMAND)
+                send(
+                    sock,
+                    p.MessageType.STATUS,
+                    p.StatusPayload(
+                        node_type=node_type,
+                        state=p.NodeState.RUNNING,
+                        run_id=run_id,
+                        params={"out_leaf": f"ran-{node_type}"},
+                    ),
+                    node_id=node,
+                )
+            for _ in range(200):
+                row = client.get("/api/v1/state").json()["runs"][0]
+                if len(row["sites"]) == 2:
+                    break
+        assert row["sites"]["du-du01-0"]["path"] == f"runs/{run_id}/ran-du"
+        assert row["sites"]["cu-cu01-0"]["path"] == f"runs/{run_id}/ran-cu"
+        assert row["sites"]["cu-cu01-0"]["role"] == "cu"
+
+    def test_a_node_without_out_leaf_gets_no_guessed_path(self, client):
+        # Every node reports its own leaf; the admin no longer derives one
+        # from the node type, so a node that omits it is left out of sites.
+        run = client.post("/api/v1/runs", json={}).json()
+        run_id = run["run_id"]
+        node = p.node_id(p.NodeType.XAPP, "ric01", 0)
         with client.websocket_connect("/ws/node") as sock:
             send(
                 sock,
                 p.MessageType.HELLO,
-                p.HelloPayload(node_type=p.NodeType.GNB, node_id=node, host="gnb01"),
+                p.HelloPayload(node_type=p.NodeType.XAPP, node_id=node, host="ric01"),
                 node_id=node,
             )
             recv(sock)
@@ -328,17 +369,17 @@ class TestCommands:
                 sock,
                 p.MessageType.STATUS,
                 p.StatusPayload(
-                    node_type=p.NodeType.GNB,
+                    node_type=p.NodeType.XAPP,
                     state=p.NodeState.RUNNING,
                     run_id=run_id,
                 ),
                 node_id=node,
             )
-            for _ in range(200):
+            for _ in range(50):
                 row = client.get("/api/v1/state").json()["runs"][0]
-                if row["sites"]:
+                if node in row.get("participants", {}):
                     break
-        assert row["sites"][node]["path"] == f"runs/{run_id}/ran"
+        assert node not in row["sites"]
 
     def test_goodbye_records_the_final_report(self, client):
         run = client.post("/api/v1/runs", json={}).json()

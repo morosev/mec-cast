@@ -204,17 +204,17 @@ fn n3_gtpu_is_traced_on_the_inner_packet() {
     let inner = ipv4_udp_rtp();
     let g = gtpu(1, &[(0x85, &[0x10, 0x09])], &inner);
     let n3 = ipv4(
-        GNB_N3,
+        CU_N3,
         UPF_N3,
         17,
         0x0101,
-        &udp(2152, 2152, &GNB_N3, &UPF_N3, &g),
+        &udp(2152, 2152, &CU_N3, &UPF_N3, &g),
     );
     let p = run(Link::Ethernet, &eth(&[], ETH_IPV4, &n3));
     assert_eq!(p.encap, Some(Encap::Gtpu));
     assert_eq!(p.teid, Some(1));
     assert_eq!(p.pdcp_sn, None);
-    assert_eq!((p.outer.src, p.outer.dport), (v4(GNB_N3), Some(2152)));
+    assert_eq!((p.outer.src, p.outer.dport), (v4(CU_N3), Some(2152)));
     assert_eq!(p.outer.total_len as usize, n3.len());
     assert_eq!((p.traced.src, p.traced.dst), (v4(UE), v4(EDGE)));
     assert_eq!(p.traced.total_len as usize, inner.len());
@@ -310,11 +310,11 @@ fn gtpu_signalling_has_no_inner_packet() {
     // Echo request: type 1, sequence number present (S).
     let echo = [0x32, 0x01, 0x00, 0x04, 0, 0, 0, 0, 0x00, 0x2a, 0x00, 0x00];
     let pkt = ipv4(
-        GNB_N3,
+        CU_N3,
         UPF_N3,
         17,
         7,
-        &udp(2152, 2152, &GNB_N3, &UPF_N3, &echo),
+        &udp(2152, 2152, &CU_N3, &UPF_N3, &echo),
     );
     let p = run(Link::RawIp, &pkt);
     assert_eq!((p.encap, p.teid), (Some(Encap::Gtpu), Some(0)));
@@ -322,13 +322,7 @@ fn gtpu_signalling_has_no_inner_packet() {
     assert_eq!(p.traced, p.outer);
     // Not GTP-U at all on port 2152 (version 2, GTP-C): a plain UDP packet.
     let v2 = [0x48, 0x01, 0x00, 0x08, 0, 0, 0, 0, 0, 0, 0, 0];
-    let pkt = ipv4(
-        GNB_N3,
-        UPF_N3,
-        17,
-        8,
-        &udp(2152, 2152, &GNB_N3, &UPF_N3, &v2),
-    );
+    let pkt = ipv4(CU_N3, UPF_N3, 17, 8, &udp(2152, 2152, &CU_N3, &UPF_N3, &v2));
     let p = run(Link::RawIp, &pkt);
     assert_eq!(p.encap, None);
     assert_eq!(p.fp, fingerprint(&pkt));

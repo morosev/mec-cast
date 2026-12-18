@@ -43,16 +43,16 @@
     }
   },
 
-  "status_gnb": {
+  "status_du": {
     "v": 1, "type": "status", "msg_id": "00000000-0000-4000-8000-000000000004",
-    "ts_ns": 1787000000000000004, "node_id": "gnb-gnb01-0",
+    "ts_ns": 1787000000000000004, "node_id": "du-du01-0",
     "payload": {
-      "node_type": "gnb", "state": "running",
+      "node_type": "du", "state": "running",
       "run_id": "0190d1f2-0000-7000-8000-000000000000",
       "streaming": false, "subscribed": false,
       "peers": [{"peer_id": "rnti=17921", "last_seen_ns": 1787000000000000004,
                  "detail": {"pci": 1, "dl_mcs": 27, "cqi": 15}}],
-      "params": {"bind": "0.0.0.0:55555"},
+      "params": {"bind": "127.0.0.1:8001", "out_leaf": "ran-du"},
       "counters": {"datagrams": 9021, "malformed": 0,
                    "batches_posted": 90, "post_failures": 0,
                    "ue_dl_throughput_bps": 118234568, "ue_ul_throughput_bps": 21345678},
@@ -127,7 +127,7 @@
 
   "pong": {
     "v": 1, "type": "pong", "msg_id": "00000000-0000-4000-8000-000000000006",
-    "ts_ns": 1787000000000000006, "node_id": "gnb-gnb01-0", "payload": {}
+    "ts_ns": 1787000000000000006, "node_id": "du-du01-0", "payload": {}
   },
 
   "goodbye": {

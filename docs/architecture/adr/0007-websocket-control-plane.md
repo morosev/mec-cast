@@ -3,7 +3,17 @@
 - **Status:** Accepted
 - **Date:** 2026-08-19
 - **Amended:** 2026-08-30 — the one-run-at-a-time limit is per zone; see
-  Consequences.
+  Consequences. 2026-12-18 — the gNB role is the DU and CU roles.
+
+## Amendment, 2026-12-18 — the gNB role is the DU and CU roles
+
+The lab runs OCUDU's DU (`odu`) and CU (`ocu`) as separate processes, and a
+collector runs beside each. The role `gnb` is now two roles, `du` and `cu`:
+node types `du` and `cu`, node ids `du-<host>-0` and `cu-<host>-0`, findings
+`WF_DU_*` and `WF_CU_*` in place of `WF_GNB_*`, and the deploy order
+`infra → edge → cu → du → ue`. Where the text below says the gNB collector,
+read the DU's and the CU's collectors. Neither is a ROS node, so the reasoning
+holds for both.
 
 ## Context
 

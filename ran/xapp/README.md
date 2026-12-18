@@ -12,7 +12,7 @@ SC RIC (srsRAN's oran-sc-ric) and FlexRIC (OpenAirInterface).
 admin (ws) ──► mec_cast_xapp ──► E2Port ──► osc:     oran-sc-ric            (lab, local-5G)
                  │  capabilities              flexric: FlexRIC, through
                  │                                     mec-cast-e2-bridge (C)
-                 │                            sim:     gnb-sim's E2 feed      (local, CI)
+                 │                            sim:     ran-sim's E2 feed      (local, CI)
                  ├─ kpm_monitor   → ran-kpm/kpi.csv, indications.jsonl
                  └─ rc_control    → ran-kpm/control.csv  (ADR-0011)
 ```
@@ -38,15 +38,15 @@ admin (ws) ──► mec_cast_xapp ──► E2Port ──► osc:     oran-sc-r
     FlexRIC xApp in C, as a child process. FlexRIC's Python SDK has no KPM or
     RC, so the E2 work is done there, against FlexRIC's C SDK. The bridge
     speaks the JSON E2 feed protocol on its stdin and stdout, the protocol
-    `gnb-sim` defines, so `flexric` and `sim` share their protocol code
+    `ran-sim` defines, so `flexric` and `sim` share their protocol code
     (`adapters/jsonfeed.py`). It also works around two FlexRIC v3.0.0
     behaviours. FlexRIC reports a refused control as a success, so the bridge
     reads the ack or failure from FlexRIC's own output. FlexRIC aborts on a
     refused subscription, so the bridge checks the metric list against what
-    the gNB advertised first, and the adapter reports an abort as a refusal.
+    the E2 node advertised first, and the adapter reports an abort as a refusal.
     Variables: `FLEXRIC_BRIDGE`, `FLEXRIC_CONF`, and `FLEXRIC_SLICE`, the
     PLMN:SST:SD a PRB quota names (default `00101:1:1`).
-  - `sim` talks to `gnb-sim`'s E2 feed. Its indications already have the
+  - `sim` talks to `ran-sim`'s E2 feed. Its indications already have the
     decoded shape, so everything above the adapter runs the lab's code.
 - **`app.py`.** The admin client, which is the same ROS-free client the ROS
   nodes use, plus the run lifecycle and status.
@@ -119,8 +119,8 @@ The environment sets defaults: `KPM_STYLE`, `KPM_METRICS`, `KPM_UE_IDS`,
 **Slice constraint (from oran-sc-ric @621ade2; on FlexRIC the slice is
 `FLEXRIC_SLICE`, which can be set).** Its PRB-quota encoder
 hard-codes PLMN `00101`, SST 1, SD 1. OCUDU matches that S-NSSAI **exactly**
-against a slice in the gNB's `cell_cfg.slicing`, SD included, and the UE's
-traffic must be in it. So SD 1 goes on the gNB, the core and the subscriber
+against a slice in the DU's `cell_cfg.slicing`, SD included, and the UE's
+traffic must be in it. So SD 1 goes on the DU, the CU, the core and the subscriber
 ([deploy manual, "The slice"](../../docs/operations/deploy-manual.md#the-slice-ran-control-acts-on)).
 Otherwise every control is refused (`RIC_CONTROL_FAILURE` in `control.csv`,
 `controls_failed` rises, `WF_POLICY_NOT_APPLIED`). The acknowledged control
@@ -129,19 +129,19 @@ the slice was fixed.
 
 **Open question: which direction the quota limits.** oran-sc-ric describes
 its example as limiting the *downlink* PRBs available to a UE. The LiDAR
-traffic is uplink. `gnb-sim` caps both directions, so the local tests cannot
+traffic is uplink. `ran-sim` caps both directions, so the local tests cannot
 tell. Calibration step 0.1 of the
 [research protocol](../../docs/research/protocol.md) settles it on the lab
-gNB before any campaign relies on it.
+DU before any campaign relies on it.
 
 ## Running it
 
 | Where | How |
 |---|---|
-| Lab, oran-sc-ric | `INFRA_HOST=<infra> bash deploy/lab/ric/oran-sc-ric.sh xapp` (`-d` to detach), after `oran-sc-ric.sh up`. See [the deploy manual](../../docs/operations/deploy-manual.md#the-gnb--metrics-tap-e2-and-the-ric) |
+| Lab, oran-sc-ric | `INFRA_HOST=<infra> bash deploy/lab/ric/oran-sc-ric.sh xapp` (`-d` to detach), after `oran-sc-ric.sh up`. See [the deploy manual](../../docs/operations/deploy-manual.md#the-du-and-cu--metrics-taps-e2-and-the-ric) |
 | Lab, FlexRIC | `INFRA_HOST=<infra> bash deploy/lab/ric/flexric.sh xapp` (`-d` to detach), after `flexric.sh up`. `flexric.sh emu` adds FlexRIC's emulated gNB, for a test without a radio |
 | Local | `make up-ran` / `make up-ran-admin`: the `xapp` service in `deploy/compose/ran.yml`, `E2_ADAPTER=sim` |
-| Tests | `make test-ran`, or `pytest` here. The sim test runs the xApp against gnb-sim's E2 feed in-process |
+| Tests | `make test-ran`, or `pytest` here. The sim test runs the xApp against ran-sim's E2 feed in-process |
 | End to end | `pytest tests/e2e/test_ran_control.py`: the whole system under the admin, a 25 % cap seen in both RAN sources |
 
 **What is verified, and what is not yet.**
@@ -166,7 +166,7 @@ gNB before any campaign relies on it.
   refusal, ack and failure, the slice, FlexRIC's abort, and a bridge restart.
 - Not yet verified:
   - which direction the PRB quota limits (calibration step 0.1);
-  - the lab gNB itself (run `oran-sc-ric.sh kpm` or `flexric.sh kpm` there
+  - the lab DU itself (run `oran-sc-ric.sh kpm` or `flexric.sh kpm` there
     first);
   - and, on FlexRIC, whether OCUDU accepts the bridge's encoding: style 4
     with an S-NSSAI condition, and the RC parameter tree.

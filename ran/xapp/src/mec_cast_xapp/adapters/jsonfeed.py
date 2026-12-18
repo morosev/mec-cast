@@ -1,11 +1,11 @@
 """E2Port over the JSON E2 feed protocol, whatever carries it.
 
-The protocol is the one gnb-sim's E2 feed defines (ran/sim/gnb_sim.py): a few
+The protocol is the one ran-sim's E2 feed defines (ran/sim/ran_sim.py): a few
 JSON messages whose indications are already in the decoded shape the
 normaliser reads (``e2_node_id``, ``collect_start_ns``, ``meas.measData`` or
 ``meas.ueMeasData``). Two things speak it:
 
-* gnb-sim, over a WebSocket (adapters/sim.py), for tests without a radio;
+* ran-sim, over a WebSocket (adapters/sim.py), for tests without a radio;
 * mec-cast-e2-bridge, a small FlexRIC xApp in C, over its stdin and stdout
   (adapters/flexric.py), because FlexRIC's Python SDK has no KPM or RC.
 

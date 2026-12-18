@@ -111,7 +111,7 @@ commit, it does not trigger a build.
 
 \`\`\`bash
 git fetch --tags && git checkout ${TAG}
-bash deploy/lab/deploy.sh <role> <user@host>   # ue | edge | infra | gnb | relay
+bash deploy/lab/deploy.sh <role> <user@host>   # ue | edge | infra | du | cu | relay
 \`\`\`
 
 Then confirm what the host is actually running:

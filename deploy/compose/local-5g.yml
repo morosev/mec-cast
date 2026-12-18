@@ -5,7 +5,7 @@
 # The roles mirror the lab (deploy/lab/compose.{edge,ue}.yml), collapsed onto
 # one host:
 #
-#   zenoh-router | dds-discovery, edge, ran-collector   network_mode: host -> the N6 side,
+#   zenoh-router | dds-discovery, edge, du-collector    network_mode: host -> the N6 side,
 #                                       reached from the UPF at N6_ADDR
 #   lidar-client                        its own netns; srsUE puts tun_srsue in
 #                                       it, and only N6_ADDR is routed via 5G
@@ -26,7 +26,7 @@
 #
 # Knobs: NUM_POINTS (5000), RATE_HZ (10.0), SEED (42), PATTERN, RELIABILITY,
 #        QOS_DEPTH, LIDAR_INSTANCES, N6_ADDR (10.53.1.1 = this host on the
-#        Open5GS docker bridge), GNB_METRICS_SOURCE / GNB_METRICS_WS (ran)
+#        Open5GS docker bridge), RAN_METRICS_SOURCE / RAN_METRICS_WS (ran)
 services:
   zenoh-router:
     image: mec-cast-ros
@@ -155,10 +155,13 @@ services:
       - ../../runs:/runs
       - ../docker/zenoh/tls:/zenoh/tls:ro
 
-  # Optional gNB metrics tap: start with `--profile ran`. Needs the gNB's JSON
-  # metrics over its remote_control WebSocket (127.0.0.1:8001); see
-  # deploy/lab/srsran/gnb.mec-cast.yml and docs/guides/local-5g-ocudu.md.
-  ran-collector:
+  # Optional RAN metrics tap: start with `--profile ran`. Needs the JSON
+  # metrics over remote_control (127.0.0.1:8001); see
+  # deploy/lab/ocudu/du.mec-cast.yml and docs/guides/local-5g-ocudu.md. This
+  # testbed still runs OCUDU's single `gnb` binary, which serves the DU's and
+  # the CU's metrics on one socket: one DU collector reads them all, and the
+  # admin warns WF_CU_ABSENT until the testbed runs odu and ocu apart.
+  du-collector:
     image: mec-cast-ran
     profiles: ["ran"]
     build:
@@ -176,8 +179,9 @@ services:
       RAN_LOGGING: ${RAN_LOGGING:-1}   # 0: run directory only, nothing sent
       ZONE: ${ZONE:-}
       PTP_DEVICE: ""
-      GNB_METRICS_SOURCE: ${GNB_METRICS_SOURCE:-ws}
-      GNB_METRICS_ADDR: 0.0.0.0:${METRICS_PORT:-55555}
-      GNB_METRICS_WS: ${GNB_METRICS_WS:-127.0.0.1:8001}
+      RAN_NODE: du
+      RAN_METRICS_SOURCE: ${RAN_METRICS_SOURCE:-ws}
+      RAN_METRICS_ADDR: 0.0.0.0:${METRICS_PORT:-55555}
+      RAN_METRICS_WS: ${RAN_METRICS_WS:-127.0.0.1:8001}
     volumes:
       - ../../runs:/runs

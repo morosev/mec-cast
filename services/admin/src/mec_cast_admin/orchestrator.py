@@ -497,7 +497,7 @@ class Orchestrator:
         # node joining zone B must not be told to start zone A's run.
         # A STOPPING run still holds the slot but is not offered: its stop
         # went out before this node existed, so nothing would ever tell it to
-        # stop. A gNB collector retrying its first connect joined that window
+        # stop. A RAN collector retrying its first connect joined that window
         # and recorded a stopped run indefinitely.
         run = self.active_run_in(record.zone or DEFAULT_ZONE)
         active = None
@@ -609,24 +609,14 @@ class Orchestrator:
                     if params.get(key) is not None and key not in entry:
                         entry[key] = params[key]
             # Keyed by node_id, and the node REPORTS its own directory leaf
-            # (params.out_leaf, e.g. "pub-0") rather than the admin deriving
-            # it from node_type. The old shape keyed a constant site string
-            # per type with setdefault, which silently omitted every instance
-            # after the first from the manifest. The derived leaf remains as
-            # the fallback for nodes that predate out_leaf — today that is
-            # the gNB collector, which stays single-instance.
+            # (params.out_leaf, e.g. "pub-0", "ran-du") rather than the admin
+            # deriving it from node_type. The old shape keyed a constant site
+            # string per type with setdefault, which silently omitted every
+            # instance after the first from the manifest. Every node reports
+            # it; one that does not is left out rather than given a guess.
             role = str(record.node_type)
             if record.state is p.NodeState.RUNNING:
-                leaf = (record.params or {}).get("out_leaf") or {
-                    "client": "pub",
-                    "edge": "edge",
-                    "gnb": "ran",
-                    "render": "render",
-                    "xapp": "ran-kpm",
-                    "relay": "relay",
-                    "sender": "sender",
-                    "receiver": "receiver",
-                }.get(role)
+                leaf = (record.params or {}).get("out_leaf")
                 if leaf:
                     run.sites[node_id] = {
                         "role": role,

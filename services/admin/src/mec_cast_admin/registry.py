@@ -31,7 +31,7 @@ class NodeRecord:
     node_id: str
     node_type: NodeType
     host: str = ""
-    #: Zone (a gNB, its UEs and its edge), as the node reported it. Empty
+    #: Zone (a DU, its UEs and its edge), as the node reported it. Empty
     #: means the node did not say, which is every deployment that has not
     #: declared a topology — treated
     #: as the single default zone everywhere it is read.

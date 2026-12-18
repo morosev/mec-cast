@@ -23,7 +23,7 @@ def write(path, header, rows):
 def make_run(tmp_path):
     run = tmp_path / "run"
     write(
-        run / "ran" / "kpi.csv",
+        run / "ran-du" / "kpi.csv",
         ["source", "gnb_ts_ns", "recv_ns", "cell", "ue", "metric", "value", "unit"],
         [
             ["json", 10 * S, 0, "1", "7", "ue.dl_mcs", 20, "index"],

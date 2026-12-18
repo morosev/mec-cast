@@ -1,9 +1,10 @@
-//! srsRAN gNB metrics tap (Phase RAN-1: observe, don't control).
+//! The RAN metrics tap (Phase RAN-1: observe, don't control).
 //!
-//! The srsRAN Project gNB emits metrics as JSON datagrams over UDP
-//! (`metrics: {addr, port}` in gnb.yml): per-UE MAC/scheduler KPIs (MCS,
-//! PRB utilization, HARQ retx, BSR, CQI, SNR, throughput) plus cell
-//! counters. This collector:
+//! OCUDU's DU and CU (srsRAN Project's successor) emit their metrics as JSON
+//! reports: the DU per-UE MAC/scheduler KPIs (MCS, PRB utilization, HARQ
+//! retx, BSR, CQI, SNR, throughput) plus cell counters, the CU its PDCP, F1-U
+//! and control-plane layers. One collector runs beside each of them
+//! (`RAN_NODE=du|cu`, [`RanNode`]). This collector:
 //!
 //! 1. stamps every datagram's arrival on the shared telemetry clock and
 //!    records it (kind=Event, site=SITE_RAN) to the per-run CSV — the
@@ -12,13 +13,13 @@
 //!    (`service: "mec-cast-ran"`, `trace_id: run_id`, KPIs under
 //!    `context.kpi`) and POSTs them in 1 s batches.
 //!
-//! Parsing is deliberately lenient — the srsRAN metrics schema varies by
-//! version, so anything that is a JSON object is forwarded verbatim under
+//! Parsing is deliberately lenient — the metrics schema varies by version,
+//! so anything that is a JSON object is forwarded verbatim under
 //! `context.kpi`; only non-JSON datagrams are counted as malformed and
 //! dropped.
 //!
-//! The reports arrive over UDP or srsRAN's `remote_control` WebSocket,
-//! whichever the gNB's release speaks — see [`source`].
+//! The reports arrive over UDP or the `remote_control` WebSocket, whichever
+//! the release speaks — see [`source`].
 
 #[cfg(feature = "admin")]
 use mec_cast_telemetry::admin;
@@ -39,16 +40,64 @@ pub use source::{MetricsSource, SourceKind, Transport};
 /// `site` tag for RAN samples in the shared CSV schema.
 pub const SITE_RAN: u8 = 2;
 
+/// Which RAN component this collector sits beside: OCUDU's DU (`odu`) or CU
+/// (`ocu`). It is the collector's admin node type and names its run folder,
+/// so a DU and a CU collector never write into each other's files when
+/// `scripts/collect-runs.sh` merges their hosts' runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RanNode {
+    Du,
+    Cu,
+}
+
+impl RanNode {
+    /// `RAN_NODE`: `du` (the default, for an empty value) or `cu`.
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "du" => Ok(RanNode::Du),
+            "cu" => Ok(RanNode::Cu),
+            other => Err(format!("RAN_NODE={other:?}: expected du or cu")),
+        }
+    }
+
+    /// The admin's node type, and `context.ran_node` on every entry.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RanNode::Du => "du",
+            RanNode::Cu => "cu",
+        }
+    }
+
+    /// The run-directory leaf, reported to the admin as `params.out_leaf`.
+    pub fn leaf(self) -> &'static str {
+        match self {
+            RanNode::Du => "ran-du",
+            RanNode::Cu => "ran-cu",
+        }
+    }
+
+    /// Where this component's `remote_control` listens unless
+    /// RAN_METRICS_WS says otherwise.
+    pub fn default_ws(self) -> &'static str {
+        match self {
+            RanNode::Du => source::DEFAULT_WS,
+            RanNode::Cu => source::DEFAULT_CU_WS,
+        }
+    }
+}
+
 pub struct CollectorConfig {
     pub run_id: String,
+    /// The component this collector reads (`RAN_NODE`).
+    pub node: RanNode,
     pub logging_url: Option<String>,
-    /// The runs base directory. Each run writes `<runs_dir>/<run_id>/ran/`,
-    /// derived per session — a collector driven by the admin records many
+    /// The runs base directory. Each run writes `<runs_dir>/<run_id>/ran-du/`
+    /// (or `ran-cu/`), derived per session — a collector driven by the admin records many
     /// runs in one process, so the directory cannot be fixed at startup.
     pub runs_dir: PathBuf,
     /// PHC device for `ptp.reliable` (`PTP_DEVICE`). `None` disables it.
     pub ptp_device: Option<String>,
-    /// Keep every report verbatim in `<run>/ran/reports.jsonl`
+    /// Keep every report verbatim in `<run>/ran-<node>/reports.jsonl`
     /// (`RAN_RAW_REPORTS`, on by default). This is the local record of the
     /// deep source — the logging service holds the same reports, but a run
     /// directory should be whole without it — and it is how a lab capture
@@ -69,6 +118,7 @@ impl CollectorConfig {
     pub fn new(run_id: impl Into<String>, runs_dir: impl Into<PathBuf>) -> Self {
         Self {
             run_id: run_id.into(),
+            node: RanNode::Du,
             logging_url: None,
             runs_dir: runs_dir.into(),
             ptp_device: None,
@@ -80,8 +130,6 @@ impl CollectorConfig {
     }
 }
 
-/// Where one run's RAN output lands: `<runs_dir>/<run_id>/ran/`. The leaf is
-/// the one the admin's manifest already names for a gNB (`orchestrator.py`).
 impl CollectorConfig {
     /// What the admin shows as the node's `logging`: `on`, `off` (switched
     /// off with RAN_LOGGING=0) or `no-url` (no LOGGING_URL to send to).
@@ -94,8 +142,10 @@ impl CollectorConfig {
     }
 }
 
-pub fn run_dir(runs_dir: &Path, run_id: &str) -> PathBuf {
-    runs_dir.join(run_id).join("ran")
+/// Where one run's output lands: `<runs_dir>/<run_id>/ran-du/` or `ran-cu/`,
+/// the leaf the collector reports to the admin's manifest as `out_leaf`.
+pub fn run_dir(runs_dir: &Path, run_id: &str, node: RanNode) -> PathBuf {
+    runs_dir.join(run_id).join(node.leaf())
 }
 
 /// 16-byte trace id for a run: the UUID's bytes when `run_id` is a UUID —
@@ -127,12 +177,13 @@ pub fn trace_id(run_id: &str) -> [u8; 16] {
     out
 }
 
-/// The gNB's own timestamp for a report, in ns since the epoch.
+/// The DU's or CU's own timestamp for a report, in ns since the epoch
+/// (`gnb_ts_ns` in the data model: the gNB is the 3GPP node they form).
 ///
 /// srsRAN has written it two ways: seconds as a number (`1754500000.123`,
 /// older releases) and an ISO-8601 string with no zone
 /// (`2025-11-04T15:51:26.845`, current docs). A zoneless string is read as
-/// UTC; a gNB host on local time shows up as an offset of whole hours in
+/// UTC; a DU or CU host on local time shows up as an offset of whole hours in
 /// `network_ns`, which is loud rather than silent. Looked for at the top
 /// level, then on the first entry of `cells`.
 pub fn report_timestamp_ns(report: &Value) -> Option<i64> {
@@ -219,7 +270,7 @@ pub struct RunReport {
 
 /// Build one logging-service entry from a raw metrics datagram.
 /// Returns `None` when the payload is not a JSON object.
-pub fn kpi_entry(raw: &[u8], run_id: &str, recv_ns: i64) -> Option<Value> {
+pub fn kpi_entry(raw: &[u8], run_id: &str, recv_ns: i64, node: RanNode) -> Option<Value> {
     let parsed: Value = serde_json::from_slice(raw).ok()?;
     if !parsed.is_object() {
         return None;
@@ -228,10 +279,11 @@ pub fn kpi_entry(raw: &[u8], run_id: &str, recv_ns: i64) -> Option<Value> {
         "level": "INFO",
         "service": "mec-cast-ran",
         "logger": "ran.collector",
-        "message": "gnb metrics",
+        "message": format!("{} metrics", node.as_str()),
         "trace_id": run_id,
         "context": {
             "run_id": run_id,
+            "ran_node": node.as_str(),
             "recv_ns": recv_ns,
             "kpi": parsed,
         }
@@ -310,6 +362,7 @@ impl Batcher {
 /// for its whole life, which is exactly what it did before.
 pub struct RunSession {
     run_id: String,
+    node: RanNode,
     out_dir: PathBuf,
     sender: mec_cast_telemetry::SampleSender,
     handle: mec_cast_telemetry::RecorderHandle,
@@ -349,9 +402,9 @@ fn jsonl_line(payload: &[u8]) -> Vec<u8> {
 }
 
 impl RunSession {
-    /// Open a session for `run_id`, writing under `<cfg.runs_dir>/<run_id>/ran/`.
+    /// Open a session for `run_id`, writing under `<cfg.runs_dir>/<run_id>/ran-<node>/`.
     pub fn start(run_id: &str, cfg: &CollectorConfig) -> std::io::Result<Self> {
-        let out_dir = run_dir(&cfg.runs_dir, run_id);
+        let out_dir = run_dir(&cfg.runs_dir, run_id, cfg.node);
         let mut rec_cfg = RecorderConfig::new(run_id.to_string(), "mec-cast-ran", out_dir.clone());
         rec_cfg.logging_url = None; // KPI entries go through the batcher instead
         let (sender, handle) = mec_cast_telemetry::spawn_recorder(rec_cfg, PtpMonitor::disabled())?;
@@ -394,6 +447,7 @@ impl RunSession {
 
         Ok(Self {
             run_id: run_id.to_string(),
+            node: cfg.node,
             out_dir,
             raw,
             kpi,
@@ -437,7 +491,7 @@ impl RunSession {
 
     /// Record one report: timing sample plus a KPI entry for the batch.
     ///
-    /// The gNB's own timestamp, when the report has one, goes in `send_ns`,
+    /// The DU's or CU's own timestamp, when the report has one, goes in `send_ns`,
     /// so the CSV's `network_ns` is the metrics pipeline's lag — same host
     /// in the lab, so valid without PTP. Arrival stays in `recv_ns`.
     pub fn record(&mut self, payload: &[u8], recv_ns: i64) {
@@ -449,7 +503,7 @@ impl RunSession {
             let _ = raw.write_all(&jsonl_line(payload));
             let _ = raw.write_all(b"\n");
         }
-        let entry = kpi_entry(payload, &self.run_id, recv_ns);
+        let entry = kpi_entry(payload, &self.run_id, recv_ns, self.node);
         let gnb_ts_ns = entry
             .as_ref()
             .and_then(|e| report_timestamp_ns(&e["context"]["kpi"]));
@@ -549,7 +603,7 @@ pub fn run(
 /// Recording starts and stops on command rather than at process start, so the
 /// collector can sit idle between runs. Datagrams arriving while idle are
 /// counted but not recorded — and that count is exactly what lets the admin
-/// tell "srsRAN is sending nothing" from "we are simply not recording".
+/// tell "the DU (or CU) is sending nothing" from "we are simply not recording".
 #[cfg(feature = "admin")]
 pub fn run_with_admin(
     mut source: Box<dyn MetricsSource>,
@@ -585,6 +639,7 @@ pub fn run_with_admin(
                 }
                 send_status(
                     &handle,
+                    cfg.node,
                     &session,
                     source.as_ref(),
                     cfg.logging_state(),
@@ -604,6 +659,7 @@ pub fn run_with_admin(
                 handle.set_identity("idle", None);
                 send_status(
                     &handle,
+                    cfg.node,
                     &session,
                     source.as_ref(),
                     cfg.logging_state(),
@@ -629,6 +685,7 @@ pub fn run_with_admin(
             last_status = Instant::now();
             send_status(
                 &handle,
+                cfg.node,
                 &session,
                 source.as_ref(),
                 cfg.logging_state(),
@@ -648,8 +705,8 @@ pub fn run_with_admin(
 }
 
 /// The admin's `counters` are `dict[str, int]` (protocol.py): a float is
-/// rejected and takes the whole status frame with it, so the gNB would look
-/// silent. Whole bit/s, as integers.
+/// rejected and takes the whole status frame with it, so the collector would
+/// look silent. Whole bit/s, as integers.
 #[cfg_attr(not(feature = "admin"), allow(dead_code))]
 fn throughput_counters(counters: &mut Value, dl: f64, ul: f64) {
     counters["ue_dl_throughput_bps"] = json!(dl.round() as i64);
@@ -682,6 +739,7 @@ fn report_json(report: &RunReport) -> Value {
 #[cfg(feature = "admin")]
 fn send_status(
     handle: &admin::AdminHandle,
+    node: RanNode,
     session: &Option<RunSession>,
     source: &dyn MetricsSource,
     logging: &str,
@@ -689,8 +747,9 @@ fn send_status(
     report: Value,
 ) {
     // `bind` predates the WebSocket source and stays: it is what an operator
-    // reads to know where to point srsRAN, so it names whichever endpoint the
-    // collector is actually using (or both, while auto is still listening).
+    // reads to know where the DU or CU must send, so it names whichever
+    // endpoint the collector is actually using (or both, while auto is still
+    // listening).
     let mut params = source.describe();
     let bind = match (
         params["udp"].as_str(),
@@ -706,6 +765,8 @@ fn send_status(
     };
     params["bind"] = json!(bind);
     params["logging"] = json!(logging);
+    // The admin's manifest names each participant's directory from this.
+    params["out_leaf"] = json!(node.leaf());
     if let Some(active) = session {
         let (enabled, error) = active.ptp_status();
         params["ptp_enabled"] = json!(enabled);
@@ -737,7 +798,7 @@ fn send_status(
         ),
     };
     handle.status(admin::status_payload(
-        "gnb",
+        node.as_str(),
         state,
         run_id,
         params,
@@ -754,8 +815,10 @@ mod tests {
     #[test]
     fn kpi_entry_wraps_valid_json() {
         let raw = br#"{"ue_list":[{"pci":1,"rnti":17921,"dl_mcs":27,"cqi":15}]}"#;
-        let entry = kpi_entry(raw, "run-1", 123).unwrap();
+        let entry = kpi_entry(raw, "run-1", 123, RanNode::Du).unwrap();
         assert_eq!(entry["service"], "mec-cast-ran");
+        assert_eq!(entry["message"], "du metrics");
+        assert_eq!(entry["context"]["ran_node"], "du");
         assert_eq!(entry["trace_id"], "run-1");
         assert_eq!(entry["context"]["recv_ns"], 123);
         assert_eq!(entry["context"]["kpi"]["ue_list"][0]["dl_mcs"], 27);
@@ -763,9 +826,9 @@ mod tests {
 
     #[test]
     fn kpi_entry_rejects_non_json_and_non_objects() {
-        assert!(kpi_entry(b"not json at all", "r", 0).is_none());
-        assert!(kpi_entry(b"[1,2,3]", "r", 0).is_none());
-        assert!(kpi_entry(b"42", "r", 0).is_none());
+        assert!(kpi_entry(b"not json at all", "r", 0, RanNode::Du).is_none());
+        assert!(kpi_entry(b"[1,2,3]", "r", 0, RanNode::Du).is_none());
+        assert!(kpi_entry(b"42", "r", 0, RanNode::Du).is_none());
     }
 
     #[test]
@@ -802,10 +865,27 @@ mod tests {
     }
 
     #[test]
-    fn each_run_writes_its_own_directory() {
+    fn each_run_and_node_writes_its_own_directory() {
         let base = Path::new("runs");
-        assert_eq!(run_dir(base, "a"), Path::new("runs/a/ran"));
-        assert_ne!(run_dir(base, "a"), run_dir(base, "b"));
+        assert_eq!(run_dir(base, "a", RanNode::Du), Path::new("runs/a/ran-du"));
+        assert_eq!(run_dir(base, "a", RanNode::Cu), Path::new("runs/a/ran-cu"));
+        assert_ne!(
+            run_dir(base, "a", RanNode::Du),
+            run_dir(base, "b", RanNode::Du)
+        );
+    }
+
+    #[test]
+    fn ran_node_parses_du_cu_and_defaults_to_du() {
+        assert_eq!(RanNode::parse(""), Ok(RanNode::Du));
+        assert_eq!(RanNode::parse("du"), Ok(RanNode::Du));
+        assert_eq!(RanNode::parse(" CU "), Ok(RanNode::Cu));
+        assert!(RanNode::parse("gnb").is_err());
+        assert_eq!(RanNode::Cu.as_str(), "cu");
+        assert_eq!(RanNode::Cu.leaf(), "ran-cu");
+        // Distinct ports, so the two collectors can share a host.
+        assert_eq!(RanNode::Du.default_ws(), "127.0.0.1:8001");
+        assert_eq!(RanNode::Cu.default_ws(), "127.0.0.1:8011");
     }
 
     #[test]
@@ -832,7 +912,8 @@ mod tests {
     fn kpi_entry_is_lenient_about_unknown_schemas() {
         // Schema drift across srsRAN versions must not break ingestion.
         let raw = br#"{"totally":{"new":{"schema":true}},"v":"99.9"}"#;
-        let entry = kpi_entry(raw, "r", 1).unwrap();
+        let entry = kpi_entry(raw, "r", 1, RanNode::Cu).unwrap();
+        assert_eq!(entry["context"]["ran_node"], "cu");
         assert_eq!(entry["context"]["kpi"]["totally"]["new"]["schema"], true);
     }
 }

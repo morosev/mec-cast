@@ -151,13 +151,13 @@ class TestAFailedRunIsStoppedOnItsNodes:
 
         app = create_app(settings_with(tmp_path, offline_timeout_s=30.0))
         with TestClient(app) as client, contextlib.ExitStack() as stack:
-            # Any role will do; the gNB collector predates the xApp.
-            node, socket = connect(client, stack, p.NodeType.GNB, "gnb01", "default")
+            # Any role will do; the RAN collector predates the xApp.
+            node, socket = connect(client, stack, p.NodeType.DU, "du01", "default")
             run_id = start_run(client)
             client.post(f"/api/v1/runs/{run_id}/start")
             env, cmd = recv_type(socket, p.MessageType.COMMAND)
             assert cmd.command is p.CommandType.RUN_START
-            report(socket, node, p.NodeType.GNB, run_id)
+            report(socket, node, p.NodeType.DU, run_id)
             # No client, no edge: no quorum, so start times out to failed.
             assert wait_for(client, run_id, "failed")["state"] == "failed"
             env, cmd = recv_type(socket, p.MessageType.COMMAND)

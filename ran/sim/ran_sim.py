@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""gnb-sim: srsRAN's JSON metrics export, without srsRAN.
+"""ran-sim: the RAN's JSON metrics export, without a RAN.
 
-Local-testing stand-in for a gNB (level 1 in the RAN plan): no radio, no
-srsRAN build, runs anywhere Docker does — macOS included. It speaks both of
-the transports srsRAN has used, at the same time, so the collector's
-``GNB_METRICS_SOURCE`` choice is exercised exactly as a real gNB would:
+Local-testing stand-in for the RAN (level 1 in the RAN plan): no radio, no
+OCUDU build, runs anywhere Docker does — macOS included. It speaks both of
+the transports srsRAN and OCUDU have used, at the same time, so the
+collector's ``RAN_METRICS_SOURCE`` choice is exercised exactly as a real DU
+would:
 
 * **UDP push** (srsRAN <= 24.x ``metrics.addr/port``): one datagram per report
   to ``SIM_UDP_TARGET``.
@@ -14,7 +15,7 @@ the transports srsRAN has used, at the same time, so the collector's
 
 Reports come from a fixture (default: the collector's current-format
 fixture), one line per report, cycled. Each one is re-stamped with *now* in
-srsRAN's ISO format, so the collector's ``network_ns`` (gNB stamp -> arrival)
+srsRAN's ISO format, so the collector's ``network_ns`` (report stamp -> arrival)
 is a real measurement. With ``SIM_MODE=model`` the per-UE figures also take a
 seeded random walk (MCS, CQI, SNR, throughput, HARQ failures), so a long run
 is not the same five reports on repeat.
@@ -23,7 +24,7 @@ Environment (all optional):
 
   SIM_FIXTURE     JSONL of reports            (ran/collector/testdata/srsran_ws_metrics.synthetic.jsonl)
   SIM_PERIOD_MS   report period               (1000 — srsRAN's du_report_period default)
-  SIM_UDP_TARGET  host:port, empty = off      (ran-collector:55555)
+  SIM_UDP_TARGET  host:port, empty = off      (du-collector:55555)
   SIM_WS_BIND     host:port, empty = off      (0.0.0.0:8001)
   SIM_MODE        replay | model              (replay)
   SIM_SEED        model seed                  (42)
@@ -50,7 +51,7 @@ loop be tested on a laptop. E2 UE id N is the N-th UE of the report.
 
 The cap applies to DL and UL alike. That is a modelling choice, not a fact
 about srsRAN: whether its RC action limits uplink at all is calibration step
-0.1 of docs/research/protocol.md, to be settled on the lab gNB.
+0.1 of docs/research/protocol.md, to be settled on the lab DU.
 
 Standard library plus ``websockets`` (>=12, the sync server).
 """
@@ -78,7 +79,7 @@ DEFAULT_FIXTURE = (
 
 
 def log(msg: str) -> None:
-    print(f"[gnb-sim] {msg}", flush=True)
+    print(f"[ran-sim] {msg}", flush=True)
 
 
 def srsran_now() -> str:
@@ -391,7 +392,7 @@ def serve_ws(bind: str, subscribers: Subscribers):
 def main() -> int:
     fixture = Path(os.environ.get("SIM_FIXTURE") or DEFAULT_FIXTURE)
     period = max(10, int(os.environ.get("SIM_PERIOD_MS") or 1000)) / 1000.0
-    udp_target = os.environ.get("SIM_UDP_TARGET", "ran-collector:55555")
+    udp_target = os.environ.get("SIM_UDP_TARGET", "du-collector:55555")
     ws_bind = os.environ.get("SIM_WS_BIND", "0.0.0.0:8001")
     mode = (os.environ.get("SIM_MODE") or "replay").lower()
     if mode not in ("replay", "model"):

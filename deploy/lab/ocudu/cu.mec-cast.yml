@@ -1,0 +1,63 @@
+# What mec-cast needs from the lab CU's config (OCUDU's `ocu`: CU-CP and CU-UP
+# in one process). MERGE these sections into the lab's CU config; do not run
+# this file on its own. The DU's half is du.mec-cast.yml. A testbed that runs
+# OCUDU's single `gnb` binary merges both files into its one config.
+#
+# The metrics keys are checked against the OCUDU 26.10 source
+# (release_26_10) but have not yet run on an `ocu`: confirm them with
+# `ocu --help` on the lab build. The slice section is the one the
+# single-`gnb` testbed verified, moved here because it is the CU-CP's.
+
+# --- JSON metrics -> cu-collector (RAN_METRICS_SOURCE=ws) -------------------
+# Rows as the collector names them in ran/schema/metrics.md.
+metrics:
+  enable_json: true
+  periodicity:
+    # ms, above 10. Below 1000 the CU-UP's own periodic statistics log, which
+    # counts whole seconds, goes quiet; the JSON does not.
+    cu_up_report_period: 1000
+    cu_cp_report_period: 1000
+    executors_report_period: 1000   # process health: once a second is plenty
+    app_usage_report_period: 1000
+  layers:
+    enable_pdcp: true           # CU-UP PDCP, summed over all bearers (cu.up.pdcp.<dl|ul>.*);
+                                # in ocu it also switches the CU-CP's, which sends nothing
+    enable_ngap: true           # per AMF (cu.cp.ngap.<amf>.*)
+    enable_rrc: true            # per DU, and the handover totals (cu.cp.rrc.du<id>.*, cu.cp.ho_*)
+    enable_executor: true       # executor queues and latencies (app.exec.*)
+    enable_app_usage: true      # CPU, memory and the buffer pool (app.*)
+    # Not over remote_control in 26.10: E1AP, and the CU-UP's NR-U (F1-U).
+
+remote_control:
+  enabled: true
+  # cu-collector runs on this host with network_mode: host and connects to
+  # 127.0.0.1:8011 (RAN_METRICS_WS). Not OCUDU's default 8001: that is the
+  # DU's, and the two may share a host. Keep it on loopback: no auth.
+  bind_addr: 127.0.0.1
+  port: 8011
+
+# --- Captures (Phase 0 fixtures) --------------------------------------------
+# For short capture sessions. N3 holds every user packet. Files and keys as
+# ocu 26.10 registers them (docs/research/ocudu-26.10-observability.md).
+# pcap:
+#   n3_enable: true           # /tmp/cu_ngu.pcap: GTP-U on N3, every user packet
+#   f1u_enable: true          # /tmp/cu_f1u.pcap: GTP-U at the CU-UP's F1-U gateway
+#   f1ap_enable: true         # /tmp/cu_f1ap.pcap
+#   e1ap_enable: true         # /tmp/cu_e1ap.pcap
+#   ngap_enable: true         # /tmp/cu_ngap.pcap
+
+# --- The slice RAN control acts on ------------------------------------------
+# The DU's scheduler holds the slice the PRB quota names (du.mec-cast.yml,
+# cell_cfg.slicing). The UE's traffic must also LIVE in it, or the cap applies
+# to an empty one: the AMF slice support here and the subscriber's S-NSSAI
+# carry SD 000001 too. All three places: docs/operations/deploy-manual.md,
+# "The slice".
+cu_cp:
+  amf:
+    supported_tracking_areas:
+      - tac: 7                  # the lab's TAC
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+                sd: 1

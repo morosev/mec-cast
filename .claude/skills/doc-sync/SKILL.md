@@ -309,7 +309,7 @@ bash docs/diagrams/render.sh
 neither does grep. Two different failures, both real:
 
 - A version of the lifecycle diagram parsed cleanly while missing the edge
-  carrying the payload from the gNB to the edge host — the data flow was
+  carrying the payload from the RAN to the edge host — the data flow was
   silently wrong.
 - After ADR-0006 corrected the transport, a grep for `tcp/` cleaned the
   endpoint strings but left `"Zenoh over TCP, dialled OUT to the router"` — a
@@ -350,7 +350,7 @@ air gap at Uu drawn as radiated arcs:
 | Zone | Contains | Colour |
 |---|---|---|
 | UE site · robot | LiDAR, robotic arm, ROS 2 client, 5G modem | terracotta |
-| O-RAN · srsRAN | O-RU, O-DU (MAC scheduler), O-CU, ran-collector | amber |
+| O-RAN · OCUDU | O-RU, DU (MAC scheduler), CU, du- and cu-collector | amber |
 | 5G core · Open5GS | AMF/SMF, NRF/UDM/UDR, UPF | slate |
 | MEC edge | Zenoh router, edge ingest, CSV, PostgreSQL | sage |
 

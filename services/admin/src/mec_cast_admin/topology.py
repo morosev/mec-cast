@@ -5,7 +5,7 @@ languages, and never as data:
 
 * ``workflow.py`` — one ``if not X`` per role, with required-vs-optional
   encoded in whichever severity constant the branch happened to pass;
-* ``admin.js`` — ``required = {client: true, edge: true, gnb: false, …}``;
+* ``admin.js`` — ``required = {client: true, edge: true, …}``, one entry per role;
 * ``orchestrator.py`` — the quorum rule, "one running client and one running
   edge", spelled out inline.
 
@@ -32,6 +32,7 @@ what the fleet should be.
 
 from __future__ import annotations
 
+import itertools
 import pathlib
 from dataclasses import dataclass, field
 from typing import Any
@@ -52,12 +53,12 @@ DEFAULT_ZONE = "default"
 class RoleSpec:
     """Cardinality and reporting rules for one node type.
 
-    ``required`` and ``absence`` are separate on purpose, because the gNB
-    needs exactly the combination a single flag cannot express: it is **not**
-    required (a run with no RAN KPIs is a legitimate run, so it must not
-    block quorum) yet its absence **is** worth saying out loud, because more
-    often than not it means the collector failed to start rather than that
-    nobody wanted RAN data. The renderer is the other shape: optional, and
+    ``required`` and ``absence`` are separate on purpose, because the DU and
+    CU collectors need exactly the combination a single flag cannot express:
+    they are **not** required (a run with no RAN KPIs is a legitimate run, so
+    they must not block quorum) yet their absence **is** worth saying out
+    loud, because more often than not it means a collector failed to start
+    rather than that nobody wanted RAN data. The renderer is the other shape: optional, and
     silent when missing, since a run nobody is watching is entirely normal.
     """
 
@@ -98,7 +99,8 @@ class RoleSpec:
 DEFAULT_ROLES: tuple[RoleSpec, ...] = (
     RoleSpec(NodeType.CLIENT, required=True, absence="error", min_per_zone=1),
     RoleSpec(NodeType.EDGE, required=True, absence="error", min_per_zone=1, max_per_zone=1),
-    RoleSpec(NodeType.GNB, required=False, absence="warn", max_per_zone=1),
+    RoleSpec(NodeType.DU, required=False, absence="warn", max_per_zone=1),
+    RoleSpec(NodeType.CU, required=False, absence="warn", max_per_zone=1),
     RoleSpec(NodeType.RENDER, required=False, absence=None),
     # The E2 xApp is a second RAN source, not a requirement: silent when
     # absent by default, since most runs are JSON-tap only. A study that needs
@@ -361,8 +363,8 @@ def to_mermaid(spec: TopologySpec) -> str:
             ident = _mermaid_id(node.node_id)
             lines.append(f'    {ident}["{node.role}<br/>{node.host}"]')
         lines.append("  end")
-    # The data path within each zone. Fan-in, not a chain: every client
-    # reaches the gNB independently, so walking a flat list and joining
+    # The data path within each zone. Fan-in, not a chain of nodes: every
+    # client reaches the DU independently, so walking a flat list and joining
     # consecutive pairs would draw client-0 -> client-1, which is not a link
     # that exists. Renderers hang off the edge, in the downlink direction.
     for zone in spec.zones:
@@ -371,19 +373,25 @@ def to_mermaid(spec: TopologySpec) -> str:
         for node in in_zone:
             by_role.setdefault(node.role, []).append(_mermaid_id(node.node_id))
 
-        clients = by_role.get(NodeType.CLIENT, [])
-        gnbs = by_role.get(NodeType.GNB, [])
         edges = by_role.get(NodeType.EDGE, [])
         renders = by_role.get(NodeType.RENDER, [])
 
-        # Uplink: client -> gNB -> edge, skipping a hop that is not declared.
-        uplink_target = gnbs or edges
-        for client in clients:
-            for target in uplink_target:
-                lines.append(f"  {client} --> {target}")
-        for gnb in gnbs:
-            for edge in edges:
-                lines.append(f"  {gnb} --> {edge}")
+        # Uplink: client -> DU -> CU -> edge, the user plane's own order,
+        # skipping a hop that is not declared.
+        hops = [
+            group
+            for group in (
+                by_role.get(NodeType.CLIENT, []),
+                by_role.get(NodeType.DU, []),
+                by_role.get(NodeType.CU, []),
+                edges,
+            )
+            if group
+        ]
+        for upstream, downstream in itertools.pairwise(hops):
+            for a in upstream:
+                for b in downstream:
+                    lines.append(f"  {a} --> {b}")
         # Downlink: only exists when the edge republishes (ADR-0009), but a
         # declared renderer is there to receive it, so draw the intent.
         for edge in edges:

@@ -199,7 +199,7 @@ class TestZoneScopedDiagnostics:
             (p.NodeType.EDGE, "mec-a", "zone-a"),
             (p.NodeType.CLIENT, "ue-b", "zone-b"),
             (p.NodeType.EDGE, "mec-b", "zone-b"),
-            (p.NodeType.GNB, "gnb-b", "zone-b"),
+            (p.NodeType.DU, "du-b", "zone-b"),
         ):
             node = p.node_id(node_type, host, 0)
             registry.on_hello(
@@ -223,11 +223,11 @@ class TestZoneScopedDiagnostics:
         run.state = RunState.RUNNING
         return run
 
-    def test_a_gnb_in_one_zone_does_not_satisfy_the_other(self):
-        # zone-b has a gNB, zone-a does not. Diagnosing zone-a must still say
-        # so — a flat partition would see "a gNB exists" and stay quiet.
+    def test_a_du_in_one_zone_does_not_satisfy_the_other(self):
+        # zone-b has a DU collector, zone-a does not. Diagnosing zone-a must
+        # still say so — a flat partition would see "a DU exists" and stay quiet.
         findings = diagnose(self._registry_with_two_zones(), self._run("zone-a"))
-        assert "WF_GNB_ABSENT" in {f.code for f in findings}
+        assert "WF_DU_ABSENT" in {f.code for f in findings}
 
     def test_clients_are_not_paired_against_other_zones_edges(self):
         from mec_cast_admin.registry import Registry
@@ -266,8 +266,8 @@ class TestZoneScopedDiagnostics:
 
     def test_findings_carry_their_zone(self):
         findings = diagnose(self._registry_with_two_zones(), self._run("zone-a"))
-        gnb = [f for f in findings if f.code == "WF_GNB_ABSENT"]
-        assert gnb and gnb[0].zone == "zone-a"
+        du = [f for f in findings if f.code == "WF_DU_ABSENT"]
+        assert du and du[0].zone == "zone-a"
 
 
 class TestRunZone:

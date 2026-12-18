@@ -7,7 +7,8 @@
 #   ue      LiDAR + ROS2 lidar client, behind the 5G modem
 #   edge    Zenoh router + edge ingest node (the MEC application server)
 #   infra   Logging service + PostgreSQL
-#   gnb     srsRAN metrics collector (runs alongside the gNB)
+#   du      RAN metrics collector beside OCUDU's DU (odu)
+#   cu      RAN metrics collector beside OCUDU's CU (ocu)
 #   relay   the media profile's WebRTC relay (usually on the edge host)
 #
 # Deliberately simple: rsync the repo, build there, run compose. For a
@@ -21,7 +22,7 @@
 #
 #   INFRA_HOST=10.0.0.5 bash deploy/lab/deploy.sh edge iconic@edge-host
 #
-# Required per role: edge needs INFRA_HOST; ue and gnb need EDGE_HOST and
+# Required per role: edge, du and cu need INFRA_HOST; ue needs EDGE_HOST and
 # INFRA_HOST; infra needs none.
 #
 # INFRA_HOST names the host, not a service: it serves the logging service on
@@ -34,12 +35,12 @@ ROLE=${1:-}
 TARGET=${2:-}
 
 if [ -z "$ROLE" ] || [ -z "$TARGET" ]; then
-  sed -n '2,16p' "$0"
+  sed -n '2,17p' "$0"
   exit 2
 fi
 
 case "$ROLE" in
-  ue|edge|infra|gnb|relay) ;;
+  ue|edge|infra|du|cu|relay) ;;
   *) echo "ERROR: unknown role '$ROLE'"; exit 2 ;;
 esac
 
@@ -61,9 +62,9 @@ if [ -z "${INFRA_HOST:-}" ] && [ -n "${LOGGING_HOST:-}" ]; then
 fi
 
 case "$ROLE" in
-  edge)    REQUIRED="INFRA_HOST" ;;
+  edge|du|cu) REQUIRED="INFRA_HOST" ;;
   relay)   REQUIRED="INFRA_HOST RELAY_PUBLIC_IP" ;;
-  ue|gnb)  REQUIRED="EDGE_HOST INFRA_HOST" ;;
+  ue)      REQUIRED="EDGE_HOST INFRA_HOST" ;;
   infra)   REQUIRED="" ;;
 esac
 for v in $REQUIRED; do
@@ -133,7 +134,7 @@ export VCS_REF VERSION
 
 # Optional knobs: forwarded when set, left to the compose file's default when
 # not. Keep in step with the ${...} references in deploy/lab/compose.*.yml.
-OPTIONAL="POSTGRES_PASSWORD MECLOG_BUILD_CONTEXT METRICS_PORT RUN_ID \
+OPTIONAL="POSTGRES_PASSWORD MECLOG_BUILD_CONTEXT METRICS_PORT RAN_METRICS_SOURCE RAN_METRICS_WS RUN_ID \
           RENDER_SINK PUBLISH_RESULT RESULT_RELIABILITY RESULT_QOS_DEPTH \
           PATTERN NUM_POINTS RATE_HZ SEED ADMIN_URL \
           LIDAR_INSTANCES RENDER_INSTANCES VIEWER_HOST ZONE \

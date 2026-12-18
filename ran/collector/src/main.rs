@@ -1,14 +1,18 @@
-//! ran-collector binary.
+//! ran-collector binary: one per RAN component, beside OCUDU's DU or CU.
 //!
 //! Environment:
-//!   GNB_METRICS_SOURCE  udp | ws | auto (default auto: listen on both, lock
-//!                       onto whichever srsRAN delivers on first)
-//!   GNB_METRICS_ADDR    UDP bind address (default 0.0.0.0:55555 — point the
-//!                       srsRAN gnb.yml `metrics.addr/port` here, ≤24.x)
-//!   GNB_METRICS_WS      srsRAN `remote_control` WebSocket, host:port or
-//!                       ws:// URL (default 127.0.0.1:8001, 25.04+)
+//!   RAN_NODE            du | cu (default du): the admin node type, and the
+//!                       run folder ran-du/ or ran-cu/
+//!   RAN_METRICS_SOURCE  udp | ws | auto (default auto: listen on both, lock
+//!                       onto whichever delivers first). OCUDU and srsRAN
+//!                       25.04+ speak ws only
+//!   RAN_METRICS_ADDR    UDP bind address (default 0.0.0.0:55555 — srsRAN
+//!                       <= 24.x `metrics.addr/port`)
+//!   RAN_METRICS_WS      the DU's or CU's `remote_control` WebSocket,
+//!                       host:port or ws:// URL (default 127.0.0.1:8001 for
+//!                       the DU, 127.0.0.1:8011 for the CU)
 //!   PTP_DEVICE          PHC for ptp.reliable, e.g. /dev/ptp0 (optional)
-//!   RAN_RAW_REPORTS     keep every report in <run>/ran/reports.jsonl (default 1)
+//!   RAN_RAW_REPORTS     keep every report in <run>/ran-<node>/reports.jsonl (default 1)
 //!   RAN_LOGGING         send every report to the logging service (default 1;
 //!                       0 keeps the run directory only). Independent of the
 //!                       xApp's KPM_LOGGING: the tap alone can feed it.
@@ -25,7 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use ran_collector::source::{self, SourceKind};
-use ran_collector::{run, CollectorConfig};
+use ran_collector::{run, CollectorConfig, RanNode};
 
 /// An unset variable and an empty one mean the same here: compose passes
 /// `${VAR:-}`, so "not configured" routinely arrives as "".
@@ -34,16 +38,19 @@ fn env(name: &str) -> Option<String> {
 }
 
 fn main() -> std::io::Result<()> {
-    let kind = SourceKind::parse(&env("GNB_METRICS_SOURCE").unwrap_or_default())
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-    let udp = env("GNB_METRICS_ADDR").unwrap_or_else(|| "0.0.0.0:55555".into());
-    let ws = env("GNB_METRICS_WS").unwrap_or_else(|| source::DEFAULT_WS.into());
+    let invalid = |e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e);
+    let node = RanNode::parse(&env("RAN_NODE").unwrap_or_default()).map_err(invalid)?;
+    let kind =
+        SourceKind::parse(&env("RAN_METRICS_SOURCE").unwrap_or_default()).map_err(invalid)?;
+    let udp = env("RAN_METRICS_ADDR").unwrap_or_else(|| "0.0.0.0:55555".into());
+    let ws = env("RAN_METRICS_WS").unwrap_or_else(|| node.default_ws().into());
     // Empty RUN_ID is how the lab compose says "the admin names the runs";
     // standalone, it falls back to dev-run exactly as an unset one always did.
     let run_id = env("RUN_ID").unwrap_or_else(|| "dev-run".into());
     let runs_dir = env("RUNS_DIR").unwrap_or_else(|| "runs".into());
 
     let mut cfg = CollectorConfig::new(run_id.clone(), runs_dir);
+    cfg.node = node;
     cfg.logging_url = env("LOGGING_URL");
     cfg.ptp_device = env("PTP_DEVICE");
     cfg.raw_reports = !matches!(
@@ -54,7 +61,8 @@ fn main() -> std::io::Result<()> {
 
     let metrics = source::open(kind, &udp, &ws)?;
     eprintln!(
-        "[ran-collector] source={} udp={udp} ws={ws} (run_id={run_id}) logging={}",
+        "[ran-collector] node={} source={} udp={udp} ws={ws} (run_id={run_id}) logging={}",
+        node.as_str(),
         kind.as_str(),
         cfg.logging_state()
     );
@@ -74,12 +82,12 @@ fn main() -> std::io::Result<()> {
             let host = hostname();
             eprintln!("[ran-collector] admin at {admin_url} (host={host})");
             // The admin names the runs; each session derives its own
-            // <runs_dir>/<run_id>/ran/ from the base cfg carries.
+            // <runs_dir>/<run_id>/ran-<node>/ from the base cfg carries.
             ran_collector::run_with_admin(
                 metrics,
                 cfg,
                 Arc::clone(&stop),
-                mec_cast_telemetry::admin::AdminConfig::new(admin_url, "gnb", host, 0),
+                mec_cast_telemetry::admin::AdminConfig::new(admin_url, node.as_str(), host, 0),
             )?
         }
         #[cfg(not(feature = "admin"))]

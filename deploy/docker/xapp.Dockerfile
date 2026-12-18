@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The mec-cast E2 xApp, for LOCAL testing against gnb-sim (E2_ADAPTER=sim).
+# The mec-cast E2 xApp, for LOCAL testing against ran-sim (E2_ADAPTER=sim).
 #
 # In the lab the xApp does not run in this image: the O-RAN SC RIC's routing
 # table sends indications to its own xApp runner container, so oran-sc-ric.sh runs

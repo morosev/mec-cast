@@ -7,7 +7,7 @@
 pub const T0: i64 = 1_797_465_600_000_000_000;
 pub const UE: [u8; 4] = [10, 45, 1, 2];
 pub const EDGE: [u8; 4] = [10, 53, 1, 1];
-pub const GNB_N3: [u8; 4] = [10, 53, 1, 3];
+pub const CU_N3: [u8; 4] = [10, 53, 1, 3];
 pub const UPF_N3: [u8; 4] = [10, 53, 1, 2];
 pub const CU: [u8; 4] = [192, 168, 10, 1];
 pub const DU: [u8; 4] = [192, 168, 10, 2];

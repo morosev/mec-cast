@@ -1,7 +1,7 @@
 %% mec-cast — node topology under the extended model.
 %% . A bare `%%` line is a parse error here; keep content on every one.
 %% . Three planes, and naming them is what keeps the design honest:
-%% .   data    (red)     point clouds and results: UE -> gNB -> Edge, plus
+%% .   data    (red)     point clouds and results: UE -> RAN -> Edge, plus
 %% .                     Edge -> Edge for anything crossing zones.
 %% .   peering (black)   Zenoh router<->router sessions. Transport plumbing
 %% .                     carrying routing declarations, NOT application
@@ -22,21 +22,21 @@
 %% . diagonal across the whole picture and the zones stagger.
 flowchart TB
   classDef ue    fill:#EEF3F8,stroke:#4A6B8A,stroke-width:1px,color:#1A1A1A
-  classDef gnb   fill:#F6F1E8,stroke:#8A7A4A,stroke-width:1px,color:#1A1A1A
+  classDef ran   fill:#F6F1E8,stroke:#8A7A4A,stroke-width:1px,color:#1A1A1A
   classDef edge  fill:#EAF2EC,stroke:#4A7A5A,stroke-width:1px,color:#1A1A1A
   classDef infra fill:#F2F2F4,stroke:#6A6A72,stroke-width:1px,color:#1A1A1A
 
   subgraph ZONE_A["zone-a"]
     direction LR
     UEA["ue-a1<br/>mec-cast-lidar ×2<br/>mec-cast-render ×1"]
-    GA["gnb-a<br/>mec-cast-ran"]
+    GA["ran-a<br/>DU + CU<br/>mec-cast-ran ×2"]
     EA["edge-a<br/>mec-cast-zenoh-router<br/>mec-cast-edge"]
   end
 
   subgraph ZONE_B["zone-b"]
     direction LR
     UEB1["ue-b1<br/>mec-cast-lidar ×2"]
-    GB["gnb-b<br/>mec-cast-ran"]
+    GB["ran-b<br/>DU + CU<br/>mec-cast-ran ×2"]
     EB["edge-b<br/>mec-cast-zenoh-router<br/>mec-cast-edge"]
     UEB2["ue-b2<br/>mec-cast-render ×1"]
   end
@@ -60,7 +60,7 @@ flowchart TB
   UEB2 -.- INF
 
   class UEA,UEB1,UEB2 ue
-  class GA,GB gnb
+  class GA,GB ran
   class EA,EB edge
   class INF infra
 

@@ -77,12 +77,13 @@ class TestCodecMismatch:
         assert [f.subject for f in mismatches(reg)] == ["client-ue01-0"]
 
     def test_nodes_that_report_no_codec_are_not_compared(self):
-        """The gNB collector and the xApp carry no point clouds; neither do
+        """The DU and CU collectors and the xApp carry no point clouds; neither do
         nodes from before ADR-0014."""
         reg = Registry()
         _node(reg, "client", "ue01", "gpcc")
         _node(reg, "edge", "mec01", "gpcc")
-        _node(reg, "gnb", "gnb01", "none")
+        _node(reg, "du", "du01", "none")
+        _node(reg, "cu", "cu01", "none")
         _node(reg, "render", "ue01", None)
         assert mismatches(reg) == []
 
@@ -121,8 +122,8 @@ def test_each_participant_records_the_codec_it_ran(client, settings):
     """From the RUNNING report: before it a node reports its default, which
     the run's codec overrides."""
     with contextlib.ExitStack() as stack:
-        kinds = (p.NodeType.CLIENT, p.NodeType.EDGE, p.NodeType.GNB)
-        hosts = ("ue01", "mec01", "gnb01")
+        kinds = (p.NodeType.CLIENT, p.NodeType.EDGE, p.NodeType.DU)
+        hosts = ("ue01", "mec01", "du01")
         params = (
             {"codec": "gpcc", "codec_precision_m": 0.001},
             {"codec": "gpcc"},
@@ -138,7 +139,7 @@ def test_each_participant_records_the_codec_it_ran(client, settings):
             run_id,
             lambda b: (
                 len(b.get("participants", {})) == 3
-                and all("codec" in v for v in b["participants"].values() if v["role"] != "gnb")
+                and all("codec" in v for v in b["participants"].values() if v["role"] != "du")
             ),
         )
         by_role = {v["role"]: v for v in body["participants"].values()}
@@ -146,4 +147,4 @@ def test_each_participant_records_the_codec_it_ran(client, settings):
         assert by_role["client"]["codec_precision_m"] == 0.001
         assert by_role["edge"]["codec"] == "gpcc"
         assert "codec_precision_m" not in by_role["edge"]
-        assert "codec" not in by_role["gnb"], "the gNB collector carries no clouds"
+        assert "codec" not in by_role["du"], "the DU collector carries no clouds"

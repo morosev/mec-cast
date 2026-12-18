@@ -5,7 +5,7 @@
 #   (deploy/lab/ric/flexric.sh does this, and runs it)
 #
 # One image, three uses, all with host networking:
-#   nearRT-RIC                 the RIC: E2 (SCTP 36421) from the gNB, E42 (36422) for xApps
+#   nearRT-RIC                 the RIC: E2 (SCTP 36421) from the DU, E42 (36422) for xApps
 #   python3 -m mec_cast_xapp   the mec-cast xApp, E2_ADAPTER=flexric, which runs
 #                              mec-cast-e2-bridge (ran/xapp/flexric) as its child
 #   emu_agent_gnb, xApp tools  FlexRIC's emulated gNB and stock xApps, for tests
@@ -16,7 +16,7 @@
 #
 # E2AP v3 and KPM v3.00: srsRAN Project / OCUDU implement E2AP v03.00, and
 # KPM_V3_00 is what OCUDU's own FlexRIC tutorial builds. Both must match the
-# gNB; override with --build-arg.
+# DU; override with --build-arg.
 
 ARG BASE_IMAGE=ubuntu:jammy
 

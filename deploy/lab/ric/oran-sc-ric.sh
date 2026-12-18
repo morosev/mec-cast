@@ -14,7 +14,7 @@
 # Runs on the infra role. The RIC is srsRAN's oran-sc-ric (AGPL-3.0): it is
 # cloned to $RIC_DIR (default ~/oran-sc-ric), checked out at RIC_PIN below and
 # never modified or vendored. oran-sc-ric.override.yml beside this script is our
-# only addition: it publishes e2term's SCTP port so the lab gNB can reach it.
+# only addition: it publishes e2term's SCTP port so the lab DU can reach it.
 #
 # The mec-cast xApp (ran/xapp, E2_ADAPTER=osc) runs inside the RIC's xApp
 # runner, where the routing table delivers indications; INFRA_HOST is how it
@@ -44,7 +44,7 @@ RIC_DIR=${RIC_DIR:-$HOME/oran-sc-ric}
 STYLE=${STYLE:-2}
 # What OCUDU 26.10's KPM module serves, beyond its dummy CQI/RSRP/RSRQ. One
 # unsupported name fails the WHOLE subscription ("Action not supported" in the
-# gNB log, RICSubscriptionFailure cause misc/0 at submgr): that is why
+# DU log, RICSubscriptionFailure cause misc/0 at submgr): that is why
 # DRB.PacketSuccessRateUlgNBUu, which srsRAN listed and OCUDU does not serve,
 # is no longer here.
 METRICS=${METRICS:-DRB.UEThpDl,DRB.UEThpUl,DRB.RlcSduTransmittedVolumeDL,DRB.RlcSduTransmittedVolumeUL,DRB.RlcPacketDropRateDl}
@@ -170,7 +170,7 @@ case "${1:-}" in
     compose up -d --build
     echo
     echo "RIC up at pin ${RIC_PIN:0:12}. E2 (SCTP) on ${RIC_E2_BIND:-0.0.0.0}:36421."
-    echo "Point the gNB at it — gnb.yml e2: addr: <this host>, bind_addr: <gnb host>, port: 36421"
+    echo "Point the DU at it — deploy/lab/ocudu/du.mec-cast.yml e2: addr: <this host>, bind_addr: <du host>, port: 36421"
     echo "The RIC refuses a reconnect within 60 s of a disconnect (E2 SETUP FAILURE): wait."
     ;;
   status)
@@ -185,8 +185,8 @@ case "${1:-}" in
     log="$out/kpm-$(date -u +%Y%m%dT%H%M%SZ)-style$STYLE.log"
     node=${E2_NODE_ID:-$(e2_nodes | awk '$2 == "CONNECTED" {print $1; exit}')}
     if [ -z "$node" ]; then
-      echo "ERROR: no E2 node is CONNECTED to the RIC. Check the gNB's e2: block and" >&2
-      echo "  'bash deploy/lab/ric/oran-sc-ric.sh status'; after a gNB restart wait 60 s." >&2
+      echo "ERROR: no E2 node is CONNECTED to the RIC. Check the DU's e2: block and" >&2
+      echo "  'bash deploy/lab/ric/oran-sc-ric.sh status'; after a DU restart wait 60 s." >&2
       exit 1
     fi
     echo "==> kpm_mon_xapp node=$node style=$STYLE ue_ids=$UE_IDS metrics=$METRICS"

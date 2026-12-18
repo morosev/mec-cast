@@ -73,13 +73,14 @@ class TestTransportMismatch:
         assert len(mismatches(reg)) == 1
 
     def test_nodes_without_a_ros_session_are_not_compared(self):
-        """The gNB collector and the xApp have no middleware session. A
-        transport they report -- the collector's udp/ws metrics feed -- is not
+        """The DU and CU collectors and the xApp have no middleware session. A
+        transport they report -- a collector's udp/ws metrics feed -- is not
         a link and must not be compared."""
         reg = Registry()
         _node(reg, "client", "ue01", "zenoh/tcp")
         _node(reg, "edge", "mec01", "zenoh/tcp")
-        _node(reg, "gnb", "gnb01", "dds/ws")
+        _node(reg, "du", "du01", "dds/ws")
+        _node(reg, "cu", "cu01", "dds/ws")
         _node(reg, "xapp", "ric01", "dds/udp")
         assert mismatches(reg) == []
 
@@ -163,11 +164,11 @@ def test_a_runs_participants_record_the_middleware_they_reported(client, setting
         assert state["middleware"] == {"default": "dds/udp"}
 
 
-def test_a_gnb_participant_does_not_make_the_middleware_mixed(client, settings):
-    """The gNB collector's metrics feed is not the run's middleware."""
+def test_a_du_participant_does_not_make_the_middleware_mixed(client, settings):
+    """The DU collector's metrics feed is not the run's middleware."""
     with contextlib.ExitStack() as stack:
-        kinds = (p.NodeType.CLIENT, p.NodeType.EDGE, p.NodeType.GNB)
-        hosts = ("ue01", "mec01", "gnb01")
+        kinds = (p.NodeType.CLIENT, p.NodeType.EDGE, p.NodeType.DU)
+        hosts = ("ue01", "mec01", "du01")
         params = (
             {"middleware": "zenoh", "transport": "tcp"},
             {"middleware": "zenoh", "transport": "tcp"},
@@ -182,5 +183,5 @@ def test_a_gnb_participant_does_not_make_the_middleware_mixed(client, settings):
             settings, run_id, lambda b: len(b.get("participants", {})) == 3 and b.get("middleware")
         )
         assert body["middleware"]["name"] == "zenoh"
-        gnb = next(v for v in body["participants"].values() if v["role"] == "gnb")
-        assert "middleware" not in gnb
+        du = next(v for v in body["participants"].values() if v["role"] == "du")
+        assert "middleware" not in du

@@ -9,7 +9,7 @@ Environment:
                      flexric: FlexRIC (deploy/lab/ric/flexric.sh), via
                      mec-cast-e2-bridge; FLEXRIC_BRIDGE, FLEXRIC_CONF,
                      FLEXRIC_SLICE in adapters/flexric.py
-  SIM_E2             gnb-sim's E2 feed, host:port    (gnb-sim:8002; sim adapter)
+  SIM_E2             ran-sim's E2 feed, host:port    (ran-sim:8002; sim adapter)
   XAPP_CAPABILITIES  comma-separated                 (kpm_monitor,rc_control)
   ADMIN_URL          ws://<infra>:8099/ws/node; empty = standalone under RUN_ID
   RUN_ID             standalone run id               (dev-run)
@@ -18,7 +18,7 @@ Environment:
   KPM_LOGGING        send KPM rows and controls to it (1; 0 = files only).
                      Independent of the collector's RAN_LOGGING: the JSON
                      tap feeds the logging service with or without this xApp
-  ZONE               zone (gNB, UEs, edge), as the other nodes report it
+  ZONE               zone (DU, UEs, edge), as the other nodes report it
   XAPP_HOST          node identity host              (hostname)
   KPM_STYLE, KPM_METRICS, KPM_UE_IDS, E2_NODE_ID     defaults for run params
 
@@ -52,7 +52,7 @@ def make_port(name: str) -> E2Port:
     if name == "sim":
         from .adapters.sim import SimPort
 
-        return SimPort(os.environ.get("SIM_E2") or "gnb-sim:8002")
+        return SimPort(os.environ.get("SIM_E2") or "ran-sim:8002")
     if name == "osc":
         from .adapters.osc import OscPort
 

@@ -60,7 +60,7 @@ class FlexricPort(JsonFeedPort):
         slice_spec: Optional[str] = None,
     ):
         # FlexRIC answers a subscription only after the E2 node has: longer
-        # than gnb-sim's instant reply.
+        # than ran-sim's instant reply.
         super().__init__(timeout_s)
         if command is None:
             binary = os.environ.get("FLEXRIC_BRIDGE") or "mec-cast-e2-bridge"
@@ -135,7 +135,7 @@ class FlexricPort(JsonFeedPort):
                     "id": key.split(":", 1)[1],
                     "detail": f"mec-cast-e2-bridge exited (code {code}) before the answer: "
                     "FlexRIC aborts on a RIC Subscription Failure. Check the metric list "
-                    "and report style against the gNB's E2 log",
+                    "and report style against the DU's E2 log",
                 }
             )
 
@@ -166,7 +166,7 @@ def monitor(argv: Optional[List[str]] = None) -> int:
 
     FlexRIC's own xapp_kpm_moni subscribes to every report style the E2 node
     offers and has no builder for styles 2, 3 and 5, so it cannot be the
-    first test against a gNB that offers them. This goes through the same
+    first test against an E2 node that offers them. This goes through the same
     bridge the xApp uses, with the same style and metrics.
     """
     import argparse
@@ -194,7 +194,7 @@ def monitor(argv: Optional[List[str]] = None) -> int:
             return 0
         node = a.node or (nodes[0] if nodes else "")
         if not node:
-            print("ERROR: no E2 node is connected to FlexRIC. Check the gNB's e2: block.")
+            print("ERROR: no E2 node is connected to FlexRIC. Check the DU's e2: block.")
             return 1
         metrics = [m for m in a.metrics.split(",") if m]
         ue_ids = [int(u) for u in a.ue_ids.split(",") if u]

@@ -319,7 +319,7 @@ none of them. It is the better way to watch a run happen.
 
 The viewer belongs on the machine running the **UE role** — locally that is
 this one. It is a testing convenience: no measurement depends on it, and the
-edge, gNB and infra roles need neither the viewer nor the SDK (see
+edge, DU, CU and infra roles need neither the viewer nor the SDK (see
 [deploy-manual.md](../operations/deploy-manual.md#the-ue-role-only-rerun)).
 
 One-time install. **In WSL or a Linux shell, not PowerShell** — this is a
@@ -438,29 +438,30 @@ path is at fault.
 
 ## The RAN side, without a radio
 
-The lab's gNB feeds `ran-collector`. Locally, `gnb-sim` stands in for it. It
-sends srsRAN-shaped reports over **both** transports srsRAN has used, the UDP
-push and the 25.04+ `remote_control` WebSocket, so the collector is exercised
-exactly as against a real gNB:
+In the lab, OCUDU's DU and CU each feed a collector of their own. Locally,
+`ran-sim` stands in for the RAN. It sends srsRAN-shaped reports over **both**
+transports srsRAN has used, the UDP push and the 25.04+ `remote_control`
+WebSocket, so the DU's collector is exercised exactly as against a real DU.
+It sends no CU metrics, so the admin warns `WF_CU_ABSENT`:
 
 ```bash
-make up-ran                    # the local topology + gnb-sim + ran-collector
+make up-ran                    # the local topology + ran-sim + du-collector
 RAN_SOURCE=ws make up-ran      # pin the collector to one transport (udp | ws | auto)
-make up-ran-admin              # driven by the admin; the gNB node is gnb-gnb-local-0
+make up-ran-admin              # driven by the admin; the DU node is du-ran-local-0
 ```
 
-KPIs land in `runs/$RUN_ID/ran/samples.csv` and in the logging service under
-`service=mec-cast-ran`. Each entry carries the report verbatim plus the gNB's
-own timestamp (`gnb_ts_ns`). `SIM_MODE=model` replaces the fixture's cycle
+KPIs land in `runs/$RUN_ID/ran-du/samples.csv` and in the logging service under
+`service=mec-cast-ran`. Each entry carries the report verbatim plus the
+report's own timestamp (`gnb_ts_ns`). `SIM_MODE=model` replaces the fixture's cycle
 with a seeded random walk; `SIM_PERIOD_MS` sets the report period.
 
 `pytest tests/e2e/test_ran_local.py -v` runs all three source settings end to
 end and needs no ROS image. See [ran/collector](../../ran/collector/README.md).
 
-The same overlay runs the **E2 xApp** against gnb-sim's E2 feed (`E2_ADAPTER=sim`).
+The same overlay runs the **E2 xApp** against ran-sim's E2 feed (`E2_ADAPTER=sim`).
 It writes `runs/$RUN_ID/ran-kpm/` — KPM rows in the same schema as the JSON
 tap, plus `control.csv`. Under the admin, a run can carry a RAN policy, and
-gnb-sim applies the cap so both sources show it
+ran-sim applies the cap so both sources show it
 ([ADR-0011](../architecture/adr/0011-run-scoped-ran-control.md)):
 
 ```bash

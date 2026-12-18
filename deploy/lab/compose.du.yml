@@ -1,0 +1,69 @@
+# Lab role: du — the RAN metrics collector beside OCUDU's DU (odu).
+#
+# Runs alongside the DU (not inside it) and reads its JSON metrics from the
+# DU's remote_control WebSocket. The CU has its own collector, the cu role
+# (compose.cu.yml); the two may share a host. The DU's config needs these
+# sections (all of them: deploy/lab/ocudu/du.mec-cast.yml):
+#
+#   metrics:                     remote_control:
+#     enable_json: true            enabled: true
+#                                  bind_addr: 127.0.0.1
+#                                  port: 8001
+#
+# The collector stamps arrival with the same PTP-disciplined clock the UE
+# and edge use, so RAN KPIs and application latency land on one time base
+# and join on trace_id = RUN_ID. It writes runs/<run_id>/ran-du/.
+#
+# Required env: INFRA_HOST (RUN_ID only without the admin)
+services:
+  du-collector:
+    image: mec-cast-ran
+    build:
+      context: ../..
+      dockerfile: deploy/docker/ran.Dockerfile
+      # Stamped into the image's OCI labels and its runtime environment, so a
+      # host can say what it is running and the admin can compare. deploy.sh
+      # forwards these; a hand-run build without them gets `unknown`.
+      args:
+        VCS_REF: ${VCS_REF:-unknown}
+        VERSION: ${VERSION:-unknown}
+    network_mode: host
+    environment:
+      RUN_ID: ${RUN_ID:-}
+      # The admin runs on the infra host; without it the node needs RUN_ID.
+      # `-` not `:-`: an explicitly empty ADMIN_URL means "no control
+      # plane, take the run id from RUN_ID", and `:-` cannot express
+      # that because it substitutes the default for empty as well as
+      # unset. See operations/deploy-manual.md.
+      ADMIN_URL: ${ADMIN_URL-ws://${INFRA_HOST:?set INFRA_HOST}:8099/ws/node}
+      RUNS_DIR: /runs
+      LOGGING_URL: http://${INFRA_HOST:?set INFRA_HOST}:8000
+      RAN_LOGGING: ${RAN_LOGGING:-1}   # 0: run directory only, nothing sent
+      # Which zone (a DU, its UEs and its edge) this node reports. Empty
+      # unless the deployment declares a topology; see
+      # docs/operations/admin-service.md.
+      ZONE: ${ZONE:-}
+      # Always the in-container path: the bind mount above maps whatever the
+      # host calls its PHC onto /dev/ptp0 here. Empty would disable the
+      # monitor, which is what shipped for the platform's whole life.
+      PTP_DEVICE: /dev/ptp0
+      RAN_NODE: du
+      # ws: OCUDU serves its metrics only over remote_control, and `auto`
+      # would also bind UDP 55555, which a CU collector on the same host
+      # would then find taken.
+      RAN_METRICS_SOURCE: ${RAN_METRICS_SOURCE:-ws}
+      RAN_METRICS_ADDR: 0.0.0.0:${METRICS_PORT:-55555}
+      # network_mode: host, so the DU's remote_control is on loopback.
+      RAN_METRICS_WS: ${RAN_METRICS_WS:-127.0.0.1:8001}
+    volumes:
+      - ../../runs:/runs
+    devices:
+      # The host PHC, always presented as /dev/ptp0 INSIDE the container, so
+      # only this line is host-specific and the node's config is uniform.
+      # Default index 0 is whichever NIC the driver registered first, which on
+      # a multi-NIC host is routinely not the one ptp4l disciplines -- set
+      # PTP_DEVICE per host to the right clock (`ethtool -T <iface>` names the
+      # index). An explicit target is required: the single-path form maps
+      # host:host, leaving the container without the path it was told to open.
+      - ${PTP_DEVICE:-/dev/ptp0}:/dev/ptp0
+    restart: unless-stopped

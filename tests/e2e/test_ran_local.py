@@ -1,10 +1,10 @@
-"""Host-side e2e: the RAN collector against a simulated gNB, per transport.
+"""Host-side e2e: the DU collector against a simulated RAN, per transport.
 
-    gnb-sim --(UDP and WebSocket at once)--> ran-collector -> logging service
-                                                  \\-> runs/<id>/ran/samples.csv
+    ran-sim --(UDP and WebSocket at once)--> du-collector -> logging service
+                                                 \\-> runs/<id>/ran-du/samples.csv
 
 srsRAN has exported its JSON metrics over UDP (<= 24.x) and over the
-remote_control WebSocket (25.04+). gnb-sim speaks both simultaneously, which
+remote_control WebSocket (25.04+). ran-sim speaks both simultaneously, which
 is the hard case for the collector: whichever source it is told to use, every
 report must be recorded exactly once.
 
@@ -38,7 +38,7 @@ COMPOSE = [
     "-f",
     "deploy/compose/ran.yml",
 ]
-SERVICES = ["postgres", "logging", "gnb-sim", "ran-collector"]
+SERVICES = ["postgres", "logging", "ran-sim", "du-collector"]
 PERIOD_MS = 250
 DURATION_S = 8
 
@@ -94,8 +94,8 @@ def ran_run(request):
         wait_http_ok("http://localhost:8000/health/ready", 90)
         time.sleep(DURATION_S)
         # Stop the collector first so it flushes its last batch and CSV rows.
-        compose(["stop", "-t", "10", "ran-collector"], env)
-        logs = compose(["logs", "ran-collector", "gnb-sim"], env, check=False).stdout
+        compose(["stop", "-t", "10", "du-collector"], env)
+        logs = compose(["logs", "du-collector", "ran-sim"], env, check=False).stdout
         yield source, run_id, logs
     finally:
         compose(["down", "--remove-orphans"], env, check=False)
@@ -103,7 +103,7 @@ def ran_run(request):
 
 def test_reports_land_in_this_runs_directory(ran_run):
     source, run_id, logs = ran_run
-    path = REPO / "runs" / run_id / "ran" / "samples.csv"
+    path = REPO / "runs" / run_id / "ran-du" / "samples.csv"
     assert path.exists(), f"[{source}] no CSV at {path}\n{logs[-3000:]}"
     with path.open() as f:
         rows = list(csv.DictReader(f))
@@ -111,9 +111,9 @@ def test_reports_land_in_this_runs_directory(ran_run):
 
 
 def test_each_report_is_recorded_once(ran_run):
-    """gnb-sim sends every report on both transports. One row per report."""
+    """ran-sim sends every report on both transports. One row per report."""
     source, run_id, logs = ran_run
-    with (REPO / "runs" / run_id / "ran" / "samples.csv").open() as f:
+    with (REPO / "runs" / run_id / "ran-du" / "samples.csv").open() as f:
         rows = list(csv.DictReader(f))
     # Upper bound: the reports the sim could have produced while recording,
     # with slack for startup. Doubling would be ~2x this.
@@ -124,13 +124,13 @@ def test_each_report_is_recorded_once(ran_run):
     )
 
 
-def test_the_gnb_timestamp_gives_a_small_positive_lag(ran_run):
-    """send_ns is the gNB's own stamp, recv_ns the arrival: same host, so the
+def test_the_report_timestamp_gives_a_small_positive_lag(ran_run):
+    """send_ns is the report's own stamp, recv_ns the arrival: same host, so the
     difference is the metrics pipeline's lag and must be small and positive."""
     source, run_id, _ = ran_run
-    with (REPO / "runs" / run_id / "ran" / "samples.csv").open() as f:
+    with (REPO / "runs" / run_id / "ran-du" / "samples.csv").open() as f:
         lags = [int(r["network_ns"]) for r in csv.DictReader(f) if r["network_ns"]]
-    assert lags, f"[{source}] no network_ns: the gNB timestamp was not parsed"
+    assert lags, f"[{source}] no network_ns: the report timestamp was not parsed"
     # srsRAN stamps to the millisecond, so a report can look up to 1 ms early.
     assert all(-1_000_000 <= lag < 1_000_000_000 for lag in lags), (
         f"[{source}] implausible lag(s): {sorted(lags)[:3]} .. {sorted(lags)[-3:]}"
@@ -149,7 +149,7 @@ def test_kpis_reach_the_logging_service_with_clock_evidence(ran_run):
 
 def test_the_configured_transport_is_the_one_used(ran_run):
     source, _, logs = ran_run
-    collector = "\n".join(l for l in logs.splitlines() if "ran-collector" in l)
+    collector = "\n".join(l for l in logs.splitlines() if "du-collector" in l)
     if source == "ws":
         assert "subscribed" in collector, collector[-2000:]
     if source == "udp":

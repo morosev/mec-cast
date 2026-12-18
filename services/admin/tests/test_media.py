@@ -3,7 +3,7 @@
 A run's params.profile picks what it measures: the default robotics run
 recruits the lidar client, the edge and the renderer; a media run recruits
 the relay, the WebRTC sender and the receiver. The RAN sources serve both.
-Two profiles share a zone (one gNB, one cell), so a start must reach only
+Two profiles share a zone (one DU, one cell), so a start must reach only
 the nodes of its run's profile -- a lidar client recording a media run
 beside it would write a robotics CSV under a video run's id.
 """
@@ -41,15 +41,15 @@ def no_command(socket, node) -> None:
 
 
 class TestScope:
-    def test_a_media_start_recruits_media_nodes_and_the_gnb_not_the_lidar(self, client):
+    def test_a_media_start_recruits_media_nodes_and_the_du_not_the_lidar(self, client):
         with contextlib.ExitStack() as stack:
             media = {t: connect(client, stack, t, HOSTS[t], "default") for t in MEDIA}
-            gnb = connect(client, stack, p.NodeType.GNB, "gnb01", "default")
+            du = connect(client, stack, p.NodeType.DU, "du01", "default")
             lidar = connect(client, stack, p.NodeType.CLIENT, "ue03", "default")
 
             run_id = media_run(client, stream="cam", video_width=1280)
             client.post(f"/api/v1/runs/{run_id}/start")
-            for _node, socket in [*media.values(), gnb]:
+            for _node, socket in [*media.values(), du]:
                 _, payload = recv_type(socket, p.MessageType.COMMAND)
                 assert payload.command == p.CommandType.RUN_START
                 assert payload.run_id == run_id
@@ -260,7 +260,14 @@ class TestScenarioScoping:
         assert finding_profile("WF_CLIENT_ABSENT") == "robotics"
         assert finding_profile("WF_RECEIVER_ABSENT") == "media"
         # What concerns every run is shown on both of the page's tabs.
-        for shared in ("WF_GNB_ABSENT", "WF_CLOCK_SKEW", "WF_VERSION_SKEW", "WF_RUN_MISMATCH"):
+        for shared in (
+            "WF_DU_ABSENT",
+            "WF_CU_ABSENT",
+            "WF_DU_SILENT",
+            "WF_CLOCK_SKEW",
+            "WF_VERSION_SKEW",
+            "WF_RUN_MISMATCH",
+        ):
             assert finding_profile(shared) is None
 
     def test_the_profile_table_names_only_codes_the_workflow_raises(self):

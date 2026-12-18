@@ -49,7 +49,7 @@ own: it does not interoperate with the ROS profile.
 6. **Runs under the admin, as a profile.** A run's `params.profile` is
    `robotics` (the default) or `media`. The profile decides which node types
    a run recruits and what its quorum is: the relay, a sender and a receiver
-   for a media run; the gNB tap and the xApp join runs of both. The relay
+   for a media run; the DU and CU taps and the xApp join runs of both. The relay
    and the clients join the admin as node types `relay`, `sender` and
    `receiver`, record a run between its `run.start` and `run.stop`, and take
    the stream and the video's format from the run's params. Without
@@ -85,10 +85,10 @@ own: it does not interoperate with the ROS profile.
   hosts and edge do.
 - **Two mec-cast Cargo workspaces:** the relay builds against str0m, which the
   ROS and RAN images do not carry. The Rust admin client moved into the
-  telemetry crate (feature `admin`) so the relay and the gNB collector share
-  it.
+  telemetry crate (feature `admin`) so the relay and the DU and CU collectors
+  share it.
 - **A zone runs one profile at a time:** the robotics and media nodes of a zone
-  share its gNB, and a zone has one active run. A media run beside a
+  share its DU and CU, and a zone has one active run. A media run beside a
   robotics run needs a second zone.
 - **A fourth protocol implementation:** the Node client's
   (`clients/webrtc_native/admin_client.js`), tested against the shared

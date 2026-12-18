@@ -19,10 +19,11 @@ source,gnb_ts_ns,recv_ns,cell,ue,metric,value,unit
 | `cell` | PCI; "" for `du.`, `cu.` and `app.` rows | E2 node id |
 | `ue` | RNTI; "" for cell, DU, CU and process rows | `e2:<gNB-CU-UE-F1AP-ID>`; "" for node-level rows |
 
-**Files.** The collector writes `runs/<run_id>/ran/kpi.csv` and the xApp
+**Files.** The DU's collector writes `runs/<run_id>/ran-du/kpi.csv`, the CU's
+`ran-cu/kpi.csv`, and the xApp
 writes `runs/<run_id>/ran-kpm/kpi.csv`. Both also log the rows as
 `context.norm`, beside the untouched raw report in `context.kpi`. The raw form
-is kept forever (`runs/<run_id>/ran/reports.jsonl`), so the normaliser can be re-run and
+is kept forever (`ran-du/reports.jsonl`, `ran-cu/reports.jsonl`), so the normaliser can be re-run and
 improved after the fact.
 
 **Two implementations, one contract.** `ran/py` (`mec_cast_ran`, standard

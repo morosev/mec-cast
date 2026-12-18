@@ -1,4 +1,4 @@
-# The RAN side, simulated: a stand-in gNB and the real collector.
+# The RAN side, simulated: a stand-in RAN and the real DU collector.
 #
 # Overlay on top of local.yml, for the same reason admin.yml and render.yml
 # are overlays: local.yml alone must keep producing the measurements every
@@ -7,22 +7,23 @@
 #   make up-ran          # standalone, env-RUN_ID path
 #   make up-ran-admin    # same plus the control plane
 #
-# Both RAN sources of ADR-0010 run here: ran-collector reads gnb-sim's JSON,
+# Both RAN sources of ADR-0010 run here: du-collector reads ran-sim's JSON,
 # and the E2 xApp reads its E2 feed through the `sim` adapter (the lab uses
 # `osc`, inside the RIC — deploy/lab/ric/oran-sc-ric.sh xapp). A ran_policy on a run
-# caps the UE in gnb-sim, so the control loop is visible in both sources.
+# caps the UE in ran-sim, so the control loop is visible in both sources.
 #
-# gnb-sim (ran/sim/gnb_sim.py) speaks BOTH of srsRAN's metrics transports at
+# ran-sim (ran/sim/ran_sim.py) speaks BOTH of srsRAN's metrics transports at
 # once — UDP push and the remote_control WebSocket — so the collector's choice
-# is exercised exactly as against a real gNB. No radio, no srsRAN build: it
-# runs wherever Docker does, macOS included.
+# is exercised exactly as against a real DU. No radio, no OCUDU build: it
+# runs wherever Docker does, macOS included. It reports DU metrics only, so
+# there is no cu-collector here and the admin warns WF_CU_ABSENT.
 #
-# Knobs: RAN_SOURCE (auto | udp | ws, the collector's GNB_METRICS_SOURCE),
+# Knobs: RAN_SOURCE (auto | udp | ws, the collector's RAN_METRICS_SOURCE),
 #        SIM_MODE (replay | model), SIM_PERIOD_MS (1000), SIM_SEED (42),
 #        KPM_STYLE (5), XAPP_CAPABILITIES (kpm_monitor,rc_control)
 services:
-  gnb-sim:
-    image: mec-cast-gnb-sim
+  ran-sim:
+    image: mec-cast-ran-sim
     build:
       context: ../../ran
       dockerfile_inline: |
@@ -31,15 +32,15 @@ services:
         WORKDIR /app
         COPY sim ./sim
         COPY collector/testdata ./collector/testdata
-        CMD ["python", "-u", "sim/gnb_sim.py"]
+        CMD ["python", "-u", "sim/ran_sim.py"]
     environment:
-      SIM_UDP_TARGET: ran-collector:55555
+      SIM_UDP_TARGET: du-collector:55555
       SIM_WS_BIND: 0.0.0.0:8001
       SIM_MODE: ${SIM_MODE:-replay}
       SIM_PERIOD_MS: ${SIM_PERIOD_MS:-1000}
       SIM_SEED: ${SIM_SEED:-42}
 
-  ran-collector:
+  du-collector:
     image: mec-cast-ran
     build:
       context: ../..
@@ -47,9 +48,9 @@ services:
       args:
         VCS_REF: ${VCS_REF:-unknown}
         VERSION: ${VERSION:-unknown}
-    # A stable host for the admin's node id (gnb-<host>-0), as the lab's
+    # A stable host for the admin's node id (du-ran-local-0), as the lab's
     # network_mode: host gives it for free.
-    hostname: gnb-local
+    hostname: ran-local
     environment:
       RUN_ID: ${RUN_ID:-dev-run}
       # Empty means standalone. `make up-ran-admin` sets it, as
@@ -59,16 +60,17 @@ services:
       LOGGING_URL: http://logging:8000
       RAN_LOGGING: ${RAN_LOGGING:-1}   # 0: run directory only, nothing sent
       ZONE: ${ZONE:-}
-      GNB_METRICS_SOURCE: ${RAN_SOURCE:-auto}
-      GNB_METRICS_ADDR: 0.0.0.0:55555
-      GNB_METRICS_WS: gnb-sim:8001
+      RAN_NODE: du
+      RAN_METRICS_SOURCE: ${RAN_SOURCE:-auto}
+      RAN_METRICS_ADDR: 0.0.0.0:55555
+      RAN_METRICS_WS: ran-sim:8001
       # No PHC in a container on a laptop. Left empty, entries say
       # ptp.reliable=false honestly — the same-host case of timing-model.md.
       PTP_DEVICE: ""
     volumes:
       - ../../runs:/runs
     depends_on:
-      - gnb-sim
+      - ran-sim
 
   xapp:
     image: mec-cast-xapp
@@ -81,7 +83,7 @@ services:
     hostname: ric-local
     environment:
       E2_ADAPTER: sim
-      SIM_E2: gnb-sim:8002
+      SIM_E2: ran-sim:8002
       XAPP_CAPABILITIES: ${XAPP_CAPABILITIES:-kpm_monitor,rc_control}
       KPM_STYLE: ${KPM_STYLE:-5}
       RUN_ID: ${RUN_ID:-dev-run}
@@ -93,5 +95,4 @@ services:
     volumes:
       - ../../runs:/runs
     depends_on:
-      - gnb-sim
-
+      - ran-sim

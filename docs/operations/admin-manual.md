@@ -205,7 +205,7 @@ the per-frame sequence — cannot be seen in a two-second aggregate at all.
 ### Two consequences worth knowing
 
 **The CSVs are per host.** Each node writes to the machine it runs on, so a
-lab run's data is spread across the UE, edge and gNB hosts. The manifest's
+lab run's data is spread across the UE, edge, DU and CU hosts. The manifest's
 `sites` records which host holds which directory; there is no step that
 collects them.
 
@@ -547,18 +547,18 @@ docker exec -i compose-postgres-1 pg_restore -U postgres -d mec_cast_logs --clea
 The dump above covers PostgreSQL only. The per-frame CSVs are the source of
 truth ([Where the data lives](#where-the-data-lives)) and are **not** in it —
 and they are not in one place either. Each host writes only the sites it runs:
-the UE has `pub-*` and `render-*`, the edge `edge-0`, the gNB `ran`, infra
+the UE has `pub-*` and `render-*`, the edge `edge-0`, the DU `ran-du`, the CU `ran-cu`, infra
 `run.json`. No machine has ever held a whole run.
 
 `collect-runs.sh` merges the fragments and can archive the result. Dry run by
 default, like `prune-runs.sh`:
 
 ```bash
-bash scripts/collect-runs.sh ops@ue-host ops@edge-host ops@gnb-host
+bash scripts/collect-runs.sh ops@ue-host ops@edge-host ops@du-host ops@cu-host
 ```
 
 ```bash
-bash scripts/collect-runs.sh -a -b /srv/archive ops@ue-host ops@edge-host ops@gnb-host
+bash scripts/collect-runs.sh -a -b /srv/archive ops@ue-host ops@edge-host ops@du-host ops@cu-host
 ```
 
 | Flag | Meaning |
@@ -597,7 +597,7 @@ it has keys. A per-host container could only ever back up its own fragment.
 A weekly timer bounds the loss to a week. On whichever machine holds the keys:
 
 ```bash
-(crontab -l 2>/dev/null; echo "17 4 * * 1 cd ~/mec-cast && bash scripts/collect-runs.sh -a -b /srv/mec-cast-archive ops@ue ops@edge ops@gnb") | crontab -
+(crontab -l 2>/dev/null; echo "17 4 * * 1 cd ~/mec-cast && bash scripts/collect-runs.sh -a -b /srv/mec-cast-archive ops@ue ops@edge ops@du ops@cu") | crontab -
 ```
 
 `-a` applies rather than dry-running, `-b` writes the `.tar.gz`. It exits
@@ -1031,8 +1031,8 @@ with `SIGTERM`, but only if it is given the chance.
 
 With Docker enabled at boot (`sudo systemctl enable docker`), the containers
 that have `restart: unless-stopped` come back: all of infra (logging,
-PostgreSQL, backups, admin), the edge's Zenoh router or DDS Discovery Server, the gNB
-collector and the media relay. **The edge node and the UE agent do not**:
+PostgreSQL, backups, admin), the edge's Zenoh router or DDS Discovery Server, the DU and
+CU collectors and the media relay. **The edge node and the UE agent do not**:
 they have no restart policy, so after a reboot the edge receives nothing
 and the UE sends nothing until someone redeploys. At shutdown Docker stops
 what is running with `SIGTERM` and about 10 s to finish, which is usually

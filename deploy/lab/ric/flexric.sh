@@ -14,7 +14,7 @@
 #
 # Runs on the infra role. FlexRIC (OAI CSSL v1.0) is built from its pinned tag
 # inside the mec-cast-flexric image (deploy/lab/ric/flexric/Dockerfile) and
-# never vendored. Everything runs with host networking: the gNB reaches the
+# never vendored. Everything runs with host networking: the DU reaches the
 # RIC's E2 port on this host, and the xApp reaches the admin and the logging
 # service as this host does. No amd64 emulation: FlexRIC builds natively, on
 # arm64 too.
@@ -82,7 +82,7 @@ build() {
 }
 
 # The other RIC holds E2's port: refuse rather than start a second listener
-# that binds nothing, or steals the gNB from a run that is using the first.
+# that binds nothing, or steals the DU from a run that is using the first.
 other_ric() {
   if docker ps --format '{{.Names}}' | grep -qx 'ric_e2term'; then
     echo "ERROR: oran-sc-ric is running here (ric_e2term holds E2 SCTP 36421)." >&2
@@ -129,8 +129,8 @@ case "${1:-}" in
     fi
     echo
     echo "FlexRIC up ($(docker inspect -f '{{index .Config.Labels "mec-cast.flexric.ref"}} {{index .Config.Labels "mec-cast.flexric.e2ap"}} {{index .Config.Labels "mec-cast.flexric.kpm"}}' "$IMAGE")). E2 (SCTP) on $FLEXRIC_BIND:36421, E42 on :36422."
-    echo "Point the gNB at it — gnb.yml e2: addr: <this host>, bind_addr: <gnb host>, port: 36421"
-    echo "Start it before the gNB: the gNB sets up E2 when it starts."
+    echo "Point the DU at it — deploy/lab/ocudu/du.mec-cast.yml e2: addr: <this host>, bind_addr: <du host>, port: 36421"
+    echo "Start it before the DU: the DU sets up E2 when it starts."
     ;;
   status)
     for c in "$RIC" "$XAPP" "$EMU"; do
@@ -150,7 +150,7 @@ case "${1:-}" in
     running "$RIC" || { echo "ERROR: FlexRIC is not running: bash deploy/lab/ric/flexric.sh up" >&2; exit 1; }
     node=${E2_NODE_ID:-$(first_node)}
     if [ -z "$node" ]; then
-      echo "ERROR: no E2 node is CONNECTED to FlexRIC. Check the gNB's e2: block and" >&2
+      echo "ERROR: no E2 node is CONNECTED to FlexRIC. Check the DU's e2: block and" >&2
       echo "  'bash deploy/lab/ric/flexric.sh status'." >&2
       exit 1
     fi
@@ -195,8 +195,8 @@ case "${1:-}" in
       -v "$CONF_DIR/local.conf:/usr/local/etc/flexric/flexric.conf:ro" \
       "$IMAGE" stdbuf -oL emu_agent_gnb >/dev/null
     echo "==> FlexRIC's emulated gNB is up: an E2 node with synthetic KPM and an RC that"
-    echo "    accepts controls. It proves the RIC, the bridge and the xApp, not a real gNB."
-    echo "    Stop it before connecting a real gNB: docker rm -f $EMU"
+    echo "    accepts controls. It proves the RIC, the bridge and the xApp, not a real DU."
+    echo "    Stop it before connecting a real DU: docker rm -f $EMU"
     ;;
   logs)
     case "${2:-ric}" in

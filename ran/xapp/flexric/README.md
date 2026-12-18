@@ -7,7 +7,7 @@ C does them, and the Python xApp's `flexric` adapter runs it as a child
 process (`ran/xapp/src/mec_cast_xapp/adapters/flexric.py`).
 
 **Protocol.** One JSON object per line, the JSON E2 feed protocol that
-`gnb-sim` defines (`adapters/jsonfeed.py`): `nodes`, `subscribe` /
+`ran-sim` defines (`adapters/jsonfeed.py`): `nodes`, `subscribe` /
 `subscribed` / `subscribe_failed`, `indication`, `unsubscribe`, `control` /
 `control_ack`. Requests come in on stdin, answers go out on the original stdout.
 FlexRIC's own prints go to stderr. End of stdin removes every subscription and
@@ -24,11 +24,11 @@ exits.
 
 **FlexRIC v3.0.0 behaviours it works around.**
 - **Refused controls look successful.** `control_sm_xapp_api()` returns
-  success whether the gNB acknowledged or refused. The bridge reads FlexRIC's
+  success whether the E2 node acknowledged or refused. The bridge reads FlexRIC's
   stdout through a pipe and takes `CONTROL ACK rx` or `CONTROL FAILURE rx`
   from it.
 - **A refused subscription aborts the process.** The bridge checks the style
-  and every metric against the RAN function definition the gNB advertised,
+  and every metric against the RAN function definition the E2 node advertised,
   and answers `subscribe_failed` with the reason instead of sending. If FlexRIC
   aborts anyway, the adapter reports it as a refusal.
 - **Report callbacks carry no context.** Each subscription takes one of 16 slot

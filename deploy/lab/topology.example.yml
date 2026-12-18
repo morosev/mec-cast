@@ -8,7 +8,7 @@
 #   WF_TOPOLOGY_MISSING     a node listed here that never connected
 #
 # Declaring is OPT-IN. With no topology.yml the admin uses its built-in role
-# rules — one client and one edge for quorum, a warning for a missing gNB,
+# rules — one client and one edge for quorum, a warning for a missing DU or CU,
 # silence for a missing renderer — which is exactly how the platform has
 # always behaved. Nothing here is required to run experiments.
 #
@@ -28,9 +28,9 @@
 # of one role on one host need distinct values, and the UE agent assigns them
 # in order: lidar_count:=2 gives instances 0 and 1.
 #
-# `zone` groups the nodes that work together: one gNB, the UEs attached to it
-# (clients, renderers) and the edge that serves them. It is not a radio zone:
-# a gNB may serve several zones, and the edge sits in none. The admin runs at
+# `zone` groups the nodes that work together: one DU and its CU, the UEs
+# attached to them (clients, renderers) and the edge that serves them. It is
+# not a radio zone: a DU may serve several cells, and the edge sits in none. The admin runs at
 # most one run per zone and judges every finding within one. Omit it and
 # everything lands in one zone named `default`, the single-zone deployment;
 # declaring zones costs nothing and makes the admin page draw the topology
@@ -57,8 +57,12 @@ nodes:
     host: ue-a1          # co-located with the LiDARs above, which is what
     instance: 0          # keeps its e2e_ns the PTP-free round trip (ADR-0009)
     zone: zone-a
-  - role: gnb
-    host: gnb-a
+  # One collector beside each RAN component: OCUDU's DU (odu) and CU (ocu).
+  - role: du
+    host: du-a
+    zone: zone-a
+  - role: cu
+    host: cu-a
     zone: zone-a
   - role: edge
     host: edge-a
@@ -69,8 +73,11 @@ nodes:
     host: ue-b1
     instance: 0
     zone: zone-b
-  - role: gnb
-    host: gnb-b
+  - role: du
+    host: du-b
+    zone: zone-b
+  - role: cu
+    host: cu-b
     zone: zone-b
   - role: edge
     host: edge-b
@@ -93,13 +100,13 @@ nodes:
 #   required  counts toward quorum — a run cannot start recording without it
 #   absence   how a missing role is reported: error, warn, or null for silence
 #
-# They are separate because the gNB needs the combination one flag cannot
-# express: not required (a run without RAN KPIs is a real run) yet worth
-# saying out loud when missing, since that usually means the collector failed
-# to start rather than that nobody wanted RAN data.
+# They are separate because the DU and CU collectors need the combination one
+# flag cannot express: not required (a run without RAN KPIs is a real run) yet
+# worth saying out loud when missing, since that usually means a collector
+# failed to start rather than that nobody wanted RAN data.
 #
 # roles:
-#   gnb:
-#     required: true     # this study needs RAN KPIs: no gNB, no quorum
+#   du:
+#     required: true     # this study needs RAN KPIs: no DU collector, no quorum
 #   render:
 #     absence: warn      # say something when the viewer is missing

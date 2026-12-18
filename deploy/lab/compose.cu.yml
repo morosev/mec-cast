@@ -1,25 +1,24 @@
-# Lab role: gNB — srsRAN MAC/scheduler metrics collector.
+# Lab role: cu — the RAN metrics collector beside OCUDU's CU (ocu).
 #
-# Runs alongside the srsRAN gNB (not inside it). srsRAN exports its JSON
-# metrics one of two ways depending on the release, and the collector reads
-# either — GNB_METRICS_SOURCE=udp|ws|auto (default auto: both, locking onto
-# whichever delivers first):
+# Runs alongside the CU (not inside it) and reads its JSON metrics -- PDCP,
+# NGAP, RRC, executors and app usage -- from the CU's remote_control
+# WebSocket. The DU has its own collector, the du role (compose.du.yml). The
+# CU's remote_control is on 8011, not OCUDU's default 8001, so the two may
+# share a host. The CU's config needs these sections (all of them:
+# deploy/lab/ocudu/cu.mec-cast.yml):
 #
-#   srsRAN <= 24.x, UDP push:        srsRAN 25.04+, WebSocket:
-#     metrics:                         metrics:
-#       enable_json_metrics: true        enable_json: true
-#       addr: <this host>              remote_control:
-#       port: 55555                      enabled: true
-#                                        bind_addr: 127.0.0.1
-#                                        port: 8001
+#   metrics:                     remote_control:
+#     enable_json: true            enabled: true
+#                                  bind_addr: 127.0.0.1
+#                                  port: 8011
 #
 # The collector stamps arrival with the same PTP-disciplined clock the UE
 # and edge use, so RAN KPIs and application latency land on one time base
-# and join on trace_id = RUN_ID.
+# and join on trace_id = RUN_ID. It writes runs/<run_id>/ran-cu/.
 #
-# Required env: RUN_ID, INFRA_HOST
+# Required env: INFRA_HOST (RUN_ID only without the admin)
 services:
-  ran-collector:
+  cu-collector:
     image: mec-cast-ran
     build:
       context: ../..
@@ -42,7 +41,8 @@ services:
       RUNS_DIR: /runs
       LOGGING_URL: http://${INFRA_HOST:?set INFRA_HOST}:8000
       RAN_LOGGING: ${RAN_LOGGING:-1}   # 0: run directory only, nothing sent
-      # Which zone (a gNB, its UEs and its edge) this node reports. Empty
+      # Which zone (a DU, its UEs and its edge) this node reports: the zone
+      # of the DUs this CU serves. Empty
       # unless the deployment declares a topology; see
       # docs/operations/admin-service.md.
       ZONE: ${ZONE:-}
@@ -50,10 +50,14 @@ services:
       # host calls its PHC onto /dev/ptp0 here. Empty would disable the
       # monitor, which is what shipped for the platform's whole life.
       PTP_DEVICE: /dev/ptp0
-      GNB_METRICS_SOURCE: ${GNB_METRICS_SOURCE:-auto}
-      GNB_METRICS_ADDR: 0.0.0.0:${METRICS_PORT:-55555}
-      # network_mode: host, so the gNB's remote_control is on loopback.
-      GNB_METRICS_WS: ${GNB_METRICS_WS:-127.0.0.1:8001}
+      RAN_NODE: cu
+      # ws: OCUDU serves its metrics only over remote_control, and `auto`
+      # would also bind UDP 55555, which a DU collector on the same host
+      # would then find taken.
+      RAN_METRICS_SOURCE: ${RAN_METRICS_SOURCE:-ws}
+      RAN_METRICS_ADDR: 0.0.0.0:${METRICS_PORT:-55555}
+      # network_mode: host, so the CU's remote_control is on loopback.
+      RAN_METRICS_WS: ${RAN_METRICS_WS:-127.0.0.1:8011}
     volumes:
       - ../../runs:/runs
     devices:

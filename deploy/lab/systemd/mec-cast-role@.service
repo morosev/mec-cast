@@ -1,5 +1,5 @@
 # A lab role, started at boot and stopped cleanly at shutdown. The instance
-# is the role: mec-cast-role@infra, @edge, @gnb, @ue, @relay.
+# is the role: mec-cast-role@infra, @edge, @du, @cu, @ue, @relay.
 #
 #   sudo cp deploy/lab/systemd/mec-cast-role@.service /etc/systemd/system/
 #   sudo mkdir -p /etc/mec-cast

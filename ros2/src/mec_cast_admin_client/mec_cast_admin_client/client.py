@@ -42,7 +42,7 @@ class AdminClient:
         host: this machine's name; forms part of the stable ``node_id``.
         url: ``ws://host:8099/ws/node``. Empty disables the client entirely,
             which is what keeps the standalone env-``RUN_ID`` path unchanged.
-        zone: the zone this node belongs to -- a gNB, its UEs and its edge, run
+        zone: the zone this node belongs to -- a DU, its UEs and its edge, run
             as one unit. Empty unless the deployment declares one; the admin
             then treats it as the single default zone.
         instance: distinguishes several nodes of one type on one host.

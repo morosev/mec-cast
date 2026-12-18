@@ -2,6 +2,15 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-21
+- **Amended:** 2026-12-18 (`ran-sim`, and the lab's DU)
+
+## Amendment, 2026-12-18 — `ran-sim`, and the lab's DU
+
+`gnb-sim` is now `ran-sim`, because it stands in for the whole RAN. Its JSON
+E2 feed protocol is unchanged. The lab runs OCUDU's DU and CU as separate
+processes, and the E2 agent both RICs talk to is the DU's (`e2.enable_du_e2`
+in `deploy/lab/ocudu/du.mec-cast.yml`). Where the text below says the lab
+gNB, read the lab DU. FlexRIC's "emulated gNB" keeps its upstream name.
 
 ## Context
 

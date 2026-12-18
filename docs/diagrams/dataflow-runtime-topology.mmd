@@ -31,12 +31,12 @@ flowchart TB
     WEBC --- UEVOL
   end
 
-  subgraph H2["HOST — role: gnb &nbsp;&nbsp; compose.gnb.yml &nbsp;&nbsp; network_mode: host"]
+  subgraph H2["HOSTS — roles du, cu &nbsp;&nbsp; compose.du.yml, compose.cu.yml &nbsp;&nbsp; network_mode: host"]
     direction TB
-    SRSRAN["srsRAN Project — O-CU / O-DU<br/>runs natively, not containerised<br/>gnb.yml: enable_json + remote_control :8001 (25.x)<br/>or metrics.addr / metrics.port (24.x)"]:::ext
-    RANC["container: ran-collector<br/>image mec-cast-ran<br/>GNB_METRICS_SOURCE=auto · GNB_METRICS_WS=127.0.0.1:8001<br/>GNB_METRICS_ADDR=0.0.0.0:55555"]:::ctr
+    OCUDU["OCUDU DU (odu) and CU (ocu), F1 between them<br/>run natively, not containerised<br/>du/cu.mec-cast.yml: enable_json + remote_control<br/>DU :8001 · CU :8011"]:::ext
+    RANC["containers: du-collector, cu-collector<br/>image mec-cast-ran · RAN_NODE=du | cu<br/>RAN_METRICS_SOURCE=ws<br/>RAN_METRICS_WS=127.0.0.1:8001 | :8011"]:::ctr
     RANVOL["volume ../../runs → /runs<br/>device PTP_DEVICE → /dev/ptp0"]:::vol
-    SRSRAN -->|"JSON KPI reports · WS :8001 or UDP :55555"| RANC
+    OCUDU -->|"JSON KPI reports · WS :8001 and :8011"| RANC
     RANC --- RANVOL
   end
 
@@ -70,16 +70,18 @@ flowchart TB
   UEC -.->|"ws :8099 · ADMIN_URL"| ADMC
   RANC -.->|"ws :8099 · ADMIN_URL"| ADMC
   RICC -.->|"ws :8099 · ADMIN_URL"| ADMC
-  SRSRAN -.->|"E2 · SCTP :36421"| RICC
+  OCUDU -.->|"E2 · SCTP :36421"| RICC
   RENC -.->|"ws :8099 · ADMIN_URL"| ADMC
   WEBC -.->|"ws :8099 · ADMIN_URL"| ADMC
   RELAYC -.->|"ws :8099 · ADMIN_URL"| ADMC
 
   subgraph NET5G["5G NETWORK — user plane"]
     direction TB
-    RAN["O-DU + radio · USRP over UHD"]:::ext
+    RAN["DU + radio · USRP over UHD"]:::ext
+    CUUP["CU-UP · PDCP"]:::ext
     UPF["Open5GS core → UPF → N6"]:::ext
-    RAN --> UPF
+    RAN -->|"F1-U"| CUUP
+    CUUP -->|"N3"| UPF
   end
 
   UEC ==>|"PointCloud2 in CloudWithTelemetry, or G-PCC coded on cloud_gpcc<br/>Zenoh tcp | quic or Fast DDS udp | tcp, the UE dials OUT"| RAN
@@ -116,6 +118,6 @@ flowchart TB
   OPS -.->|"ssh"| H5
   OPS -.->|"pgAdmin via ssh -L 5433:localhost:5433<br/>(expose-db.yml binds loopback)"| PGC
 
-  ORDER["Deploy order: infra → edge → gnb → ue, and relay beside the edge<br/>everything posts to the logging service; the UE dials the edge's middleware centre or the relay"]:::vol
+  ORDER["Deploy order: infra → edge → cu → du → ue, and relay beside the edge<br/>everything posts to the logging service; the UE dials the edge's middleware centre or the relay"]:::vol
 
   class H1,H2,H3,H4,H5,NET5G,MGMT host

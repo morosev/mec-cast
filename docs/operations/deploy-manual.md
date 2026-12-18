@@ -15,7 +15,7 @@ that already exists is [admin-manual.md](admin-manual.md).
 - [Local deployment](#local-deployment)
 - [Lab deployment](#lab-deployment)
 - [Watching a run in the lab](#watching-a-run-in-the-lab)
-- [The gNB — metrics tap, E2, the RIC and the xApp](#the-gnb--metrics-tap-e2-and-the-ric)
+- [The DU and CU — metrics taps, E2, the RIC and the xApp](#the-du-and-cu--metrics-taps-e2-and-the-ric)
 - [Starting and stopping a role](#starting-and-stopping-a-role)
 - [Updating to a new version](#updating-to-a-new-version)
 - [Verifying what actually landed](#verifying-what-actually-landed)
@@ -67,7 +67,7 @@ against 1.4 GB without — so build without it on every role that never renders:
 docker build -f deploy/docker/ros.Dockerfile --build-arg WITH_RERUN=0 -t mec-cast-ros .
 ```
 
-Edge, gNB and infra never render. Leave the default (`WITH_RERUN=1`) on the UE.
+Edge, DU, CU and infra never render. Leave the default (`WITH_RERUN=1`) on the UE.
 
 **The viewer, on the UE host.** Separate from the SDK: this is the application
 that displays the stream. Install it once, on the UE and nowhere else:
@@ -253,18 +253,19 @@ them misbehaves — is [local-development.md](../guides/local-development.md).
 
 ## Lab deployment
 
-Four roles across four hosts. Same containers, different composition, and real
-5G instead of `netem`. The roles, hosts and required environment are tabulated
+Five roles across the lab's hosts (six with the media profile's relay). Same
+containers, different composition, and real 5G instead of `netem`. The roles, hosts and required environment are tabulated
 in [lab-topology.md](lab-topology.md).
 
 `RUN_ID` is required only when running **without** the admin — see
 [Without the admin service](#without-the-admin-service). With the admin it is
 ignored, and the run id is minted for you.
 
-**Order matters: `infra` → `edge` → `gnb` → `ue`.** Everything posts to the
-logging service, and the UE dials the edge's middleware centre — the Zenoh
-router or the Fast DDS Discovery Server. Start the UE last or it retries
-against a centre that is not there yet.
+**Order matters: `infra` → `edge` → `cu` → `du` → `ue`.** Everything posts to
+the logging service, and the UE dials the edge's middleware centre — the
+Zenoh router or the Fast DDS Discovery Server. Start the UE last or it
+retries against a centre that is not there yet. The CU goes before the DU
+because the DU sets up F1 towards it.
 
 **Choose the middleware once, for every role.** `MIDDLEWARE=zenoh` (default,
 links `tcp` or `quic`) or `MIDDLEWARE=dds` (links `udp` or `tcp`), with
@@ -291,7 +292,11 @@ INFRA_HOST=10.0.0.10 bash deploy/lab/deploy.sh edge ops@edge-host
 ```
 
 ```bash
-EDGE_HOST=10.0.0.20 INFRA_HOST=10.0.0.10 bash deploy/lab/deploy.sh gnb ops@gnb-host
+INFRA_HOST=10.0.0.10 bash deploy/lab/deploy.sh cu ops@cu-host
+```
+
+```bash
+INFRA_HOST=10.0.0.10 bash deploy/lab/deploy.sh du ops@du-host
 ```
 
 ```bash
@@ -422,23 +427,25 @@ MIDDLEWARE=dds COMPOSE_PROFILES=dds DDS_INTERFACES=<edge N6 address> \
   INFRA_HOST=10.0.0.10 docker compose -f deploy/lab/compose.edge.yml up -d --build
 ```
 
-**gNB** — also tell srsRAN to export its metrics, in whichever form its
-release has. The collector listens for both by default
-(`GNB_METRICS_SOURCE=auto`) and locks onto the one that delivers; set `udp`
-or `ws` to pin it. See [ran/collector](../../ran/collector/README.md).
+**DU and CU** — also tell each to export its metrics; the sections are in
+[`deploy/lab/ocudu/`](../../deploy/lab/ocudu/). The lab compose files set
+`RAN_METRICS_SOURCE=ws`, which OCUDU needs; set `udp` or `auto` only for a
+srsRAN 24.x build. The CU's `remote_control` is on 8011, so the two can share
+a host. See [ran/collector](../../ran/collector/README.md).
 
 ```yaml
 # srsRAN <= 24.x — UDP push          # srsRAN 25.04+ — WebSocket
 metrics:                             metrics:
   enable_json_metrics: true            enable_json: true
-  addr: <gnb-host>                   remote_control:
+  addr: <du-host>                    remote_control:
   port: 55555                          enabled: true
                                        bind_addr: 127.0.0.1
-                                       port: 8001
+                                       port: 8001    # the CU: 8011
 ```
 
 ```bash
-INFRA_HOST=10.0.0.10 docker compose -f deploy/lab/compose.gnb.yml up -d --build
+INFRA_HOST=10.0.0.10 docker compose -f deploy/lab/compose.cu.yml up -d --build   # on the CU host
+INFRA_HOST=10.0.0.10 docker compose -f deploy/lab/compose.du.yml up -d --build   # on the DU host
 ```
 
 **UE** (`EDGE_HOST` must be reachable across the UPF):
@@ -520,69 +527,78 @@ be filtered afterwards — but noticing during the run is far cheaper. The
 reasoning is [ADR-0003](../architecture/adr/0003-ptp-on-management-lan.md); the
 setup is [deploy/lab/ptp/](../../deploy/lab/ptp/README.md).
 
-### The gNB — metrics tap, E2 and the RIC
+### The DU and CU — metrics taps, E2 and the RIC
 
-Do this once when bringing up the RAN side, and again after **every gNB
+Do this once when bringing up the RAN side, and again after **every DU or CU
 software upgrade**: the metrics schema, the transport and the E2 behaviour
 all change between releases
 ([ADR-0010](../architecture/adr/0010-two-ran-sources.md)).
 
-The gNB software is **OCUDU**, the successor of srsRAN Project, whose GitHub
+The DU and CU are **OCUDU**'s `odu` and `ocu`. OCUDU is the successor of
+srsRAN Project, whose GitHub
 repository was archived on 2026-06-01 (development moved to
 `gitlab.com/ocudu/ocudu` in December 2025). The keys below are the same in
 srsRAN 25.04+ and OCUDU 26.10. Every step was verified end to end on an
 OCUDU 26.10-line build on the single-host testbed
 ([guides/local-5g-ocudu.md](../guides/local-5g-ocudu.md), which also lists
 where OCUDU differs from srsRAN, in its §3.7). Rehearse an upgrade there
-before taking it to the lab.
+before taking it to the lab. That testbed runs OCUDU's single `gnb` binary,
+so the split into `odu` and `ocu`, and the CU's own collector, are not yet
+verified.
 
-**1. Configure the gNB.** Merge the sections of
-[`deploy/lab/srsran/gnb.mec-cast.yml`](../../deploy/lab/srsran/gnb.mec-cast.yml)
-into the lab's `gnb.yml`:
+**1. Configure the DU and the CU.** Merge the sections of
+[`deploy/lab/ocudu/du.mec-cast.yml`](../../deploy/lab/ocudu/du.mec-cast.yml)
+into the DU's config and those of
+[`deploy/lab/ocudu/cu.mec-cast.yml`](../../deploy/lab/ocudu/cu.mec-cast.yml)
+into the CU's:
 
-- `metrics.enable_json` and `remote_control` for 25.04+, or the commented
-  UDP block for 24.x and older;
-- `e2:` pointing at the infra host;
-- `pcap.e2ap_enable` for the capture;
-- the slice: `sd: 1` in `tai_slice_support_list` and a `cell_cfg.slicing`
-  entry for SST 1 / SD 1. RAN control (step 8) needs it, and the core must
-  match it ([The slice](#the-slice-ran-control-acts-on)).
+- `metrics.enable_json`, the metrics layers and `remote_control` (the DU on
+  8001, the CU on 8011), or the commented UDP block for 24.x and older. The
+  CU's keys are marked *verify*: confirm them with `ocu --help`;
+- on the DU, `e2:` pointing at the infra host, and `pcap.e2ap_enable` for
+  the capture;
+- the slice for SST 1 / SD 1: a `cell_cfg.slicing` entry on the DU, and
+  `sd: 1` in the CU's `tai_slice_support_list`. RAN control (step 8) needs
+  it, and the core must match it ([The slice](#the-slice-ran-control-acts-on)).
 
-Restart the gNB.
+Restart the CU, then the DU.
 
-**2. Start the collector** on the gNB host as usual (`deploy.sh gnb …`).
-`GNB_METRICS_SOURCE` defaults to `auto`, so it needs no change for either
-transport.
+**2. Start the collectors** on the DU and CU hosts as usual (`deploy.sh du …`,
+`deploy.sh cu …`). The lab compose files set `RAN_METRICS_SOURCE=ws`, which
+OCUDU needs.
 
-**3. Check it, from the repo on the gNB host:**
+**3. Check them, from the repo on each host:**
 
 ```bash
-INFRA_HOST=10.0.0.10 bash deploy/lab/ran-check.sh
+INFRA_HOST=10.0.0.10 bash deploy/lab/ran-check.sh du    # on the DU host
+INFRA_HOST=10.0.0.10 bash deploy/lab/ran-check.sh cu    # on the CU host
 ```
 
-It reports:
-- the srsRAN version, and so which transport to expect;
+Each reports:
+- the build's version, and so which transport to expect;
 - whether `remote_control` is listening;
 - the collector's log, which says which transport `auto` locked onto;
 - the admin's view of the node: `source`, `metrics_transport`, `ws_last_error`,
   `ptp_enabled`, counters;
 - the newest run on disk.
 
-Record the srsRAN version it prints in [lab-topology.md](lab-topology.md).
+Record the version it prints in [lab-topology.md](lab-topology.md).
 
 **4. Start a short run** from the admin page with the LiDAR UE attached and
 streaming, about 2 minutes. Then rerun `ran-check.sh`. Step 5 should show
 `reports.jsonl` with one layout and a count that matches `samples.csv`.
 
-**5. Capture the fixture.** The collector keeps every report verbatim in
-`runs/<run_id>/ran/reports.jsonl`, so a fixture is a copy:
+**5. Capture the fixtures.** Each collector keeps every report verbatim in
+`runs/<run_id>/ran-du/reports.jsonl` or `ran-cu/reports.jsonl`, so a fixture
+is a copy:
 
 ```bash
-bash scripts/ran-fixture.sh <run_id> <srsran-version> <udp|ws>
+bash scripts/ran-fixture.sh <run_id> <version> <udp|ws>               # the DU's
+RAN_NODE=cu bash scripts/ran-fixture.sh <run_id> <version> <udp|ws>   # the CU's
 ```
 
-This writes `ran/collector/testdata/srsran_<version>.lab.jsonl` and its
-provenance sidecar, then runs the fixture tests on it. Commit both, naming the
+This writes `ran/collector/testdata/srsran_<version>.lab.jsonl` (`.cu.lab.jsonl`
+for the CU) and its provenance sidecar, then runs the fixture tests on it. Commit both, naming the
 version.
 
 **6. The E2 path — RIC on the infra host.** There are two near-RT RICs, side
@@ -605,12 +621,12 @@ inside it (AGPL):
 ```bash
 sudo modprobe sctp                    # once per host: E2 is SCTP
 bash deploy/lab/ric/oran-sc-ric.sh up         # clones ~/oran-sc-ric at the pin, publishes SCTP 36421
-bash deploy/lab/ric/oran-sc-ric.sh status     # the gNB should appear as CONNECTED
+bash deploy/lab/ric/oran-sc-ric.sh status     # the DU should appear as CONNECTED
 KPM_SECONDS=30 bash deploy/lab/ric/oran-sc-ric.sh kpm   # stock KPM monitor, style 2, under runs/ric/
 ```
 
-If the gNB connects and then drops, the RIC refuses a reconnect for 60 s, so
-restart the gNB *after* the RIC.
+If the DU connects and then drops, the RIC refuses a reconnect for 60 s, so
+restart the DU *after* the RIC.
 
 The defaults are the ones OCUDU 26.10 accepts: report style 2 for E2 UE id 0,
 and five metrics (`DRB.UEThpDl`, `DRB.UEThpUl`,
@@ -619,7 +635,7 @@ and five metrics (`DRB.UEThpDl`, `DRB.UEThpUl`,
 unsupported metric refuses the **whole** subscription:
 `DRB.PacketSuccessRateUlgNBUu`, which srsRAN listed, did exactly that. `kpm`
 ends with submgr's verdict. A refusal reads
-`RICSubscriptionFailure … Cause:6, Value 0`, and the gNB log says
+`RICSubscriptionFailure … Cause:6, Value 0`, and the DU log says
 `Action not supported`. Test a list before relying on it:
 
 ```bash
@@ -627,48 +643,48 @@ METRICS=DRB.UEThpDl,DRB.UEThpUl KPM_SECONDS=20 bash deploy/lab/ric/oran-sc-ric.s
 ```
 
 `oran-sc-ric.sh` writes `runs/ric/` as you. If the containers created `runs/` as
-root, it says so: `sudo chown $USER: runs` once. When `kpm` prints indications, copy the gNB's
-`/tmp/gnb_du_e2ap.pcap` and the `runs/ric/kpm-*.log` beside the run. Those are
+root, it says so: `sudo chown $USER: runs` once. When `kpm` prints indications, copy the DU's
+`/tmp/du_e2ap.pcap` and the `runs/ric/kpm-*.log` beside the run. Those are
 the E2 fixtures the xApp phase starts from.
 
 **6b. With FlexRIC.** Stop oran-sc-ric first if it runs
 (`oran-sc-ric.sh down`). Everything runs in the `mec-cast-flexric` image with
-host networking, so the gNB's `e2:` block is the same as for oran-sc-ric
+host networking, so the DU's `e2:` block is the same as for oran-sc-ric
 (`addr: <infra host>`, port 36421):
 
 ```bash
 sudo modprobe sctp                              # once per host: E2 is SCTP
 bash deploy/lab/ric/flexric.sh up               # builds the image the first time (minutes), starts nearRT-RIC
 bash deploy/lab/ric/flexric.sh emu              # optional: FlexRIC's emulated gNB, a smoke test with no radio
-bash deploy/lab/ric/flexric.sh status           # the emulator or the gNB, CONNECTED
-docker rm -f mec-cast-flexric-emu               # stop the emulator before the real gNB connects
+bash deploy/lab/ric/flexric.sh status           # the emulator or the DU, CONNECTED
+docker rm -f mec-cast-flexric-emu               # stop the emulator before the real DU connects
 KPM_SECONDS=30 bash deploy/lab/ric/flexric.sh kpm
 ```
 
 - **`kpm` is not a stock monitor.** FlexRIC's own KPM monitor subscribes to
-  every report style the gNB offers and cannot build styles 2, 3 and 5, so it
+  every report style the DU offers and cannot build styles 2, 3 and 5, so it
   is no first test against OCUDU. `flexric.sh kpm` goes through
   `mec-cast-e2-bridge`, the code the xApp uses, with the same style and
   metrics, and ends with a verdict: `subscribed, N indication(s) received`
   or `subscription refused: <why>`.
 - **Style 4.** Per UE, every UE whose slice SST matches `FLEXRIC_SLICE`
-  (default SST 1). The bridge checks the metric list against what the gNB
+  (default SST 1). The bridge checks the metric list against what the DU
   advertised in its E2 setup and refuses an unsupported one by name, before
-  sending anything. FlexRIC v3.0.0 would abort on the gNB's own refusal.
+  sending anything. FlexRIC v3.0.0 would abort on the DU's own refusal.
 - **The first lab test, step by step.** Each step proves one part, and says
   which when it fails:
 
   | Step | Proves |
   |---|---|
-  | `status` lists the gNB as CONNECTED | E2 setup: FlexRIC's E2AP v3 against OCUDU |
+  | `status` lists the DU as CONNECTED | E2 setup: FlexRIC's E2AP v3 against OCUDU |
   | `kpm` verdict `subscribed`, indications arrive | the bridge's style-4 subscription with its S-NSSAI condition, and its decoding of OCUDU's indications |
   | step 7: `ran-kpm/kpi.csv` fills | the xApp through the bridge, against the admin |
   | step 8: `control.csv` reads `ack` | the bridge's RC parameter tree for the PRB quota |
 
   If `kpm` reports `the E2 node does not offer <metric> in report style 4`,
   test a shorter list (`METRICS=DRB.UEThpDl,DRB.UEThpUl`). If the bridge exits
-  right after subscribing, FlexRIC aborted on the gNB's refusal: the gNB's E2
-  log (`grep '\[E2' /tmp/gnb.log`) says why.
+  right after subscribing, FlexRIC aborted on the DU's refusal: the DU's E2
+  log (`grep '\[E2'` in the file its `log.filename` names) says why.
 - **Its log:** `bash deploy/lab/ric/flexric.sh logs ric`.
 
 **7. The mec-cast xApp.** Only after the stock `kpm` worked in step 6, so that
@@ -686,7 +702,7 @@ defaults; the run params `kpm_style`, `kpm_metrics` and `kpm_ue_ids` override
 them per run.
 
 - **The admin page** shows the node `xapp-<host>-0` with `e2_connected=true`.
-  Without it you get `WF_XAPP_NO_E2`, whose remedy is the gNB's `e2:` block.
+  Without it you get `WF_XAPP_NO_E2`, whose remedy is the DU's `e2:` block.
 - **A refused subscription** shows in the node's `kpm_error` ("rejected"),
   together with `WF_KPM_SILENT`. The xApp retries after 60 s, since the same
   request would be refused again. The cause is the metric list or the style,
@@ -720,18 +736,18 @@ curl -s -X POST http://$INFRA_HOST:8099/api/v1/runs -H 'Content-Type: applicatio
 Start it on the admin page, with the LiDAR UE streaming.
 
 - **`ran-kpm/control.csv`** must read `apply:sent, apply:ack, step@30s:…,
-  revert-run-stop:…`. `failed,RIC_CONTROL_FAILURE` means the gNB has no
+  revert-run-stop:…`. `failed,RIC_CONTROL_FAILURE` means the DU has no
   slice matching oran-sc-ric's hard-coded PLMN 00101 / SST 1 / SD 1, and the
-  admin raises `WF_POLICY_NOT_APPLIED`. The gNB log shows
+  admin raises `WF_POLICY_NOT_APPLIED`. The DU log shows
   `Slice-level PRB quota Control Request … SST:1, SD:1` followed by
   `Sending E2 RIC Control Failure`. Fix it as in
   [The slice](#the-slice-ran-control-acts-on). On FlexRIC the slice is
   `FLEXRIC_SLICE` (PLMN:SST:SD, default `00101:1:1`), so it can also be made
-  to match the gNB instead; the gNB and the subscriber must still agree.
+  to match the DU instead; the RAN, the core and the subscriber must still agree.
 - **`dedicated_prb_ratio`.** The control OCUDU acknowledged used 0. The
   default of 100 was only tried before the slice was fixed, so it has not
   been tested since. Pass 0 until it has.
-- **The JSON tap's** `ue.dl_throughput_bps` in `runs/<id>/ran/kpi.csv` should drop under
+- **The JSON tap's** `ue.dl_throughput_bps` in `runs/<id>/ran-du/kpi.csv` should drop under
   the cap and recover at 30 s. That is the effect, seen by the source that did
   not cause it.
 - **E2 UE id 0** is the first UE the agent knows. Confirm it is the LiDAR UE
@@ -748,16 +764,17 @@ oran-sc-ric's PRB-quota encoder names one slice: PLMN 00101, SST 1, SD 1
 slice in `cell_cfg.slicing` whose S-NSSAI matches **exactly**, SD included.
 srsRAN matched on SST alone, so oran-sc-ric's own reference config has no SD,
 and copying it fails on OCUDU. The UE's traffic must also belong to that
-slice, or the cap applies to an empty one. That means three places:
+slice, or the cap applies to an empty one. That means four places:
 
 | Where | What |
 |---|---|
-| gNB `gnb.yml` | `cu_cp.amf.supported_tracking_areas[].plmn_list[].tai_slice_support_list: [{sst: 1, sd: 1}]`, and `cell_cfg.slicing: [{sst: 1, sd: 1, sched_cfg: {min_prb_policy_ratio: 0, max_prb_policy_ratio: 100}}]` ([`gnb.mec-cast.yml`](../../deploy/lab/srsran/gnb.mec-cast.yml)) |
+| DU | `cell_cfg.slicing: [{sst: 1, sd: 1, sched_cfg: {min_prb_policy_ratio: 0, max_prb_policy_ratio: 100}}]` ([`du.mec-cast.yml`](../../deploy/lab/ocudu/du.mec-cast.yml)) |
+| CU | `cu_cp.amf.supported_tracking_areas[].plmn_list[].tai_slice_support_list: [{sst: 1, sd: 1}]` ([`cu.mec-cast.yml`](../../deploy/lab/ocudu/cu.mec-cast.yml)) |
 | Core (Open5GS) | `sd: 000001` under every `sst: 1`: the AMF's `plmn_support.s_nssai`, and the NSSF and SMF slice entries if present (`/etc/open5gs/*.yaml` on a package install). Restart the core |
 | Subscriber | WebUI → the UE's IMSI → slice SST 1, SD `000001` |
 
 After the change the UE must register and get its PDU session as before. If
-it does not, the three places disagree. Adding `slicing:` without the SD was
+it does not, the four places disagree. Adding `slicing:` without the SD was
 tried and is not enough.
 
 ## Starting and stopping a role
@@ -863,6 +880,36 @@ Re-running it rsyncs, rebuilds and restarts that role, which is also how you
 keep hosts in sync after any change. Deploy `infra` first when the change
 touches the logging schema.
 
+### Once: a host that ran the `gnb` role
+
+The `gnb` role is now two roles, `du` and `cu`, and a checkout of this version
+has no `compose.gnb.yml`. On a host deployed before the change, retire the old
+role before deploying the new ones. If the host started its role at boot
+([admin manual](admin-manual.md#a-systemd-unit-per-role-linux)), disable that
+unit and keep its settings for the DU:
+
+```bash
+sudo systemctl disable --now mec-cast-role@gnb
+```
+
+```bash
+sudo mv /etc/mec-cast/gnb.env /etc/mec-cast/du.env
+```
+
+Then remove the old collector, which no compose file names any more:
+
+```bash
+docker rm -f lab-ran-collector-1
+```
+
+In `du.env`, `GNB_METRICS_SOURCE` and `GNB_METRICS_WS` are now
+`RAN_METRICS_SOURCE` and `RAN_METRICS_WS`; the old names are ignored. Deploy
+`du`, and `cu` on the host that runs `ocu`
+([the DU and CU](#the-du-and-cu--metrics-taps-e2-and-the-ric)), then enable
+`mec-cast-role@du` and `mec-cast-role@cu` where the role should start at boot.
+Runs recorded before the change keep their RAN data in `ran/`, and
+`tools/ran_join.py` reads `ran-du/`: rename the folder once per run.
+
 ## Verifying what actually landed
 
 ```bash
@@ -888,13 +935,13 @@ behind. Hosts you `git pull` keep their checkout and never consult it.
 
 ### Pre-campaign checklist
 
-1. `bash deploy/lab/ptp/verify-ptp.sh` on UE, edge and gNB — all must pass.
+1. `bash deploy/lab/ptp/verify-ptp.sh` on UE, edge, DU and CU — all must pass.
 2. `curl -sf http://$INFRA_HOST:8000/health/ready`
-3. Confirm the gNB exports metrics where the collector reads them: up to
-   srsRAN 24.x, `gnb.yml` `metrics.addr/port` → the gNB host, port 55555; from
-   25.04, `metrics.enable_json` plus `remote_control` (port 8001). The admin's
-   gNB node shows `source`, `metrics_transport` and `ws_last_error` in its status.
-4. One short smoke run; confirm `runs/<id>/{pub-0,edge-0,ran}/samples.csv` all
+3. Confirm the DU and the CU export metrics where their collectors read them:
+   `metrics.enable_json` plus `remote_control`, port 8001 on the DU and 8011
+   on the CU (`deploy/lab/ocudu/`). The admin's `du` and `cu` nodes show
+   `source`, `metrics_transport` and `ws_last_error` in their status.
+4. One short smoke run; confirm `runs/<id>/{pub-0,edge-0,ran-du,ran-cu}/samples.csv` all
    appear and `context.ptp.reliable` is `true` in the snapshots.
 
 Step 4 is what catches a mis-set `RUN_ID` before it costs you a campaign.

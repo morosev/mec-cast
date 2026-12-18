@@ -23,7 +23,8 @@ PROTOCOL_VERSION = 1
 class NodeType:
     CLIENT = "client"
     EDGE = "edge"
-    GNB = "gnb"
+    DU = "du"
+    CU = "cu"
     RENDER = "render"
     XAPP = "xapp"
 

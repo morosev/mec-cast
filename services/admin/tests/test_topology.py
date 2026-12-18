@@ -61,11 +61,13 @@ class TestDefaults:
         assert not spec.declared
         assert spec.required_roles_for("robotics") == (NodeType.CLIENT, NodeType.EDGE)
 
-    def test_the_gnb_is_optional_but_still_reported(self):
+    def test_the_du_and_cu_are_optional_but_still_reported(self):
         # The combination a single required/optional flag cannot express.
-        gnb = topo.TopologySpec().role(NodeType.GNB)
-        assert gnb.required is False
-        assert gnb.absence == "warn"
+        for role in (NodeType.DU, NodeType.CU):
+            spec = topo.TopologySpec().role(role)
+            assert spec.required is False, role
+            assert spec.absence == "warn", role
+            assert spec.max_per_zone == 1, role
 
     def test_the_renderer_is_optional_and_silent(self):
         render = topo.TopologySpec().role(NodeType.RENDER)
@@ -85,7 +87,7 @@ class TestDefaults:
         spec = topo.TopologySpec()
         for profile in ("robotics", "media"):
             roles = {s.role for s in spec.roles_for(profile)}
-            assert {NodeType.GNB, NodeType.XAPP} <= roles
+            assert {NodeType.DU, NodeType.CU, NodeType.XAPP} <= roles
         assert NodeType.CLIENT not in {s.role for s in spec.roles_for("media")}
         assert NodeType.SENDER not in {s.role for s in spec.roles_for("robotics")}
 
@@ -119,18 +121,18 @@ nodes:
         assert spec.zones == (topo.DEFAULT_ZONE,)
 
     def test_role_overrides_merge_rather_than_replace(self, tmp_path):
-        # A file naming only the gNB must not drop the client/edge rules and
+        # A file naming only the DU must not drop the client/edge rules and
         # leave a fleet with no quorum requirement at all.
         spec = topo.load(
             write(
                 tmp_path,
                 """
 roles:
-  gnb: {required: true}
+  du: {required: true}
 """,
             )
         )
-        assert spec.required_roles_for("robotics") == (NodeType.CLIENT, NodeType.EDGE, NodeType.GNB)
+        assert spec.required_roles_for("robotics") == (NodeType.CLIENT, NodeType.EDGE, NodeType.DU)
         assert spec.role(NodeType.EDGE).required is True
 
     def test_a_duplicate_node_id_is_refused(self, tmp_path):
@@ -232,21 +234,40 @@ class TestMermaid:
                 """
 nodes:
   - {role: client, host: ue01,  zone: zone-a}
-  - {role: gnb,    host: gnb01, zone: zone-a}
+  - {role: du,     host: du01,  zone: zone-a}
+  - {role: cu,     host: cu01,  zone: zone-a}
   - {role: edge,   host: mec01, zone: zone-a}
 """,
             )
         )
         out = topo.to_mermaid(spec)
         assert 'subgraph ZONE0["zone-a"]' in out
-        # client -> gnb -> edge, the architecture's own order.
-        assert "N_client_ue01_0 --> N_gnb_gnb01_0" in out
-        assert "N_gnb_gnb01_0 --> N_edge_mec01_0" in out
+        # client -> DU -> CU -> edge, the user plane's own order.
+        assert "N_client_ue01_0 --> N_du_du01_0" in out
+        assert "N_du_du01_0 --> N_cu_cu01_0" in out
+        assert "N_cu_cu01_0 --> N_edge_mec01_0" in out
+        assert "N_du_du01_0 --> N_edge_mec01_0" not in out
+
+    def test_an_undeclared_cu_is_skipped_not_a_dead_end(self, tmp_path):
+        spec = topo.load(
+            write(
+                tmp_path,
+                """
+nodes:
+  - {role: client, host: ue01,  zone: zone-a}
+  - {role: du,     host: du01,  zone: zone-a}
+  - {role: edge,   host: mec01, zone: zone-a}
+""",
+            )
+        )
+        out = topo.to_mermaid(spec)
+        assert "N_client_ue01_0 --> N_du_du01_0" in out
+        assert "N_du_du01_0 --> N_edge_mec01_0" in out
 
     def test_several_clients_fan_in_rather_than_chaining(self, tmp_path):
         # The bug a live run caught: walking a flat role-ordered list and
         # joining consecutive pairs drew client-0 --> client-1, a link that
-        # does not exist. Each client reaches the gNB independently.
+        # does not exist. Each client reaches the DU independently.
         spec = topo.load(
             write(
                 tmp_path,
@@ -254,17 +275,17 @@ nodes:
 nodes:
   - {role: client, host: ue01, instance: 0, zone: zone-a}
   - {role: client, host: ue01, instance: 1, zone: zone-a}
-  - {role: gnb,    host: gnb01, zone: zone-a}
+  - {role: du,     host: du01, zone: zone-a}
   - {role: edge,   host: mec01, zone: zone-a}
 """,
             )
         )
         out = topo.to_mermaid(spec)
         assert "N_client_ue01_0 --> N_client_ue01_1" not in out
-        assert "N_client_ue01_0 --> N_gnb_gnb01_0" in out
-        assert "N_client_ue01_1 --> N_gnb_gnb01_0" in out
+        assert "N_client_ue01_0 --> N_du_du01_0" in out
+        assert "N_client_ue01_1 --> N_du_du01_0" in out
 
-    def test_a_zone_with_no_gnb_sends_clients_straight_to_the_edge(self, tmp_path):
+    def test_a_zone_with_no_ran_sends_clients_straight_to_the_edge(self, tmp_path):
         # The local topology: no radio, so the hop must not be dropped.
         spec = topo.load(
             write(

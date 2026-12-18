@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ran_collector::{kpi_entry, report_timestamp_ns};
+use ran_collector::{kpi_entry, report_timestamp_ns, RanNode};
 use serde_json::Value;
 
 fn testdata() -> PathBuf {
@@ -63,10 +63,18 @@ fn every_fixture_is_reports_the_collector_can_read() {
         let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
         assert!(!lines.is_empty(), "{name}: empty");
 
+        // A CU capture (`*.cu.lab.jsonl`: scripts/ran-fixture.sh with
+        // RAN_NODE=cu) has no scheduler. Its reports are PDCP, NGAP, RRC and
+        // process metrics, and none of them names a UE.
+        let node = if name.contains(".cu.") {
+            RanNode::Cu
+        } else {
+            RanNode::Du
+        };
         let mut stamped = 0;
         let mut with_ue = 0;
         for (i, line) in lines.iter().enumerate() {
-            let entry = kpi_entry(line.as_bytes(), "fixture", 1)
+            let entry = kpi_entry(line.as_bytes(), "fixture", 1, node)
                 .unwrap_or_else(|| panic!("{name}:{}: not a JSON object", i + 1));
             let report = &entry["context"]["kpi"];
             if report_timestamp_ns(report).is_some() {
@@ -76,10 +84,12 @@ fn every_fixture_is_reports_the_collector_can_read() {
                 with_ue += 1;
             }
         }
-        // A capture can include layers other than the scheduler (MAC, RLC,
-        // app usage...), each its own report, so not every line has UEs. But
-        // a fixture with none at all is not a scheduler capture.
-        assert!(with_ue > 0, "{name}: no report carries a UE with an rnti");
+        // A DU capture can include layers other than the scheduler (MAC,
+        // RLC, app usage...), each its own report, so not every line has UEs.
+        // But a DU fixture with none at all is not a scheduler capture.
+        if node == RanNode::Du {
+            assert!(with_ue > 0, "{name}: no report carries a UE with an rnti");
+        }
         assert_eq!(
             stamped,
             lines.len(),

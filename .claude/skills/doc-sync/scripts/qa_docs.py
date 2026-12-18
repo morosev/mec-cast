@@ -18,18 +18,15 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[4]
 # Submodules and vendored trees: we describe them, we do not own them.
 EXCLUDE_DIRS = {"third_party", "node_modules", ".git", "target", "runs", ".venv"}
-EXCLUDE_DOCS = {"services/logging", "third_party"}
+# Submodule contents never reach `git ls-files`, so this guards only against
+# a vendored tree checked in whole. third_party/README.md is ours and is a doc:
+# excluding the whole directory hid it, and with it the only link to a note.
+EXCLUDE_DOCS = {"services/logging/"}
 
 # Paths that are correct but relative to a context this script cannot see.
 # Keep this list SHORT and always with a reason — it is a suppression, and a
 # suppression nobody can justify is how a gate rots. (doc, path) pairs.
 KNOWN_CONTEXT_PATHS = {
-    ("docs/guides/running-an-experiment.md", "ran/samples.csv"):
-        "path inside runs/<RUN_ID>/",
-    ("docs/guides/running-an-experiment.md", "ran/reports.jsonl"):
-        "path inside runs/<RUN_ID>/",
-    ("docs/guides/running-an-experiment.md", "ran/kpi.csv"):
-        "path inside runs/<RUN_ID>/",
     ("docs/architecture/adr/0010-two-ran-sources.md", "ran/xapp"):
         "where the decision puts the xApp; created by the xApp phase, and an "
         "accepted ADR is never edited to chase it",

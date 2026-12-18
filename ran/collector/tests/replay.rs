@@ -143,13 +143,13 @@ fn replay_fixture_end_to_end() {
     );
     assert_eq!(all[0]["context"]["ptp"]["reliable"], false);
 
-    // Arrival CSV exists with one row per datagram, under <run_id>/ran/.
-    let csv = std::fs::read_to_string(dir.join("replay-run/ran/samples.csv")).expect("csv");
+    // Arrival CSV exists with one row per datagram, under <run_id>/ran-du/.
+    let csv = std::fs::read_to_string(dir.join("replay-run/ran-du/samples.csv")).expect("csv");
     assert_eq!(csv.lines().count() as u64, 1 + sent);
 
     // Normalised rows: the fixture's three reports each give 4 cell and 14
     // UE rows (vectors.json pins the same numbers for the first one).
-    let kpi = std::fs::read_to_string(dir.join("replay-run/ran/kpi.csv")).expect("kpi.csv");
+    let kpi = std::fs::read_to_string(dir.join("replay-run/ran-du/kpi.csv")).expect("kpi.csv");
     let mut lines = kpi.lines();
     assert_eq!(lines.next(), Some(ran_collector::normalise::KPI_CSV_HEADER));
     assert_eq!(lines.count(), 3 * 18);
@@ -159,7 +159,7 @@ fn replay_fixture_end_to_end() {
     // Every report kept verbatim, one per line — the malformed one too, so
     // the local record is complete. The well-formed lines ARE the fixture:
     // a run's reports.jsonl replays exactly like the file it came from.
-    let raw = std::fs::read_to_string(dir.join("replay-run/ran/reports.jsonl")).expect("raw");
+    let raw = std::fs::read_to_string(dir.join("replay-run/ran-du/reports.jsonl")).expect("raw");
     let lines: Vec<&str> = raw.lines().collect();
     assert_eq!(lines.len() as u64, sent);
     let fixture_lines: Vec<&str> = fixture.lines().filter(|l| !l.trim().is_empty()).collect();
@@ -211,7 +211,7 @@ fn logging_switched_off_keeps_the_run_directory_and_posts_nothing() {
     assert_eq!(report.batches_posted, 0);
     assert_eq!(report.post_failures, 0);
     assert!(bodies.lock().unwrap().is_empty(), "nothing was posted");
-    let kpi = std::fs::read_to_string(dir.join("nolog-run/ran/kpi.csv")).expect("kpi.csv");
+    let kpi = std::fs::read_to_string(dir.join("nolog-run/ran-du/kpi.csv")).expect("kpi.csv");
     assert!(kpi.lines().count() > 1, "normalised rows still written");
     let _ = std::fs::remove_dir_all(&dir);
 }

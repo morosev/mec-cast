@@ -403,7 +403,7 @@ lab topology collapsed onto this host. It runs **with** `logging.yml` and
 |---|---|---|
 | `zenoh-router` or `dds-discovery`, `edge` | host (N6 side, `10.53.1.1`) | edge role |
 | `lidar-client` | own namespace, `tun_srsue` moved in by srsUE | UE role |
-| `ran-collector` (`--profile ran`) | host, beside the gNB | gNB role |
+| `du-collector` (`--profile ran`) | host, beside the gNB | du role; the one `gnb` binary also serves the CU's metrics |
 | `logging`, `postgres`, `admin` | compose bridge | infra role |
 
 Differences from the lab: no PTP (`PTP_DEVICE` empty, everything shares one
@@ -505,7 +505,7 @@ only re-checks the route.
 `make up-local-5g` rebuilds the image, and a new commit changes it, so any
 re-run of that target can recreate the client. To change only one service,
 use the `mec5g` function with `--no-deps`, e.g.
-`mec5g --profile ran up -d --no-deps ran-collector` (a `--profile` flag replaces `COMPOSE_PROFILES`; `--no-deps` keeps the middleware's centre out of it).
+`mec5g --profile ran up -d --no-deps du-collector` (a `--profile` flag replaces `COMPOSE_PROFILES`; `--no-deps` keeps the middleware's centre out of it).
 
 <details>
 <summary>What the script runs, by hand</summary>
@@ -549,20 +549,26 @@ Workload knobs are compose variables, e.g.
 ### 2.6 Optional: the RAN metrics tap
 
 Merge the `metrics` and `remote_control` sections of
-[`deploy/lab/srsran/gnb.mec-cast.yml`](../../deploy/lab/srsran/gnb.mec-cast.yml)
+[`deploy/lab/ocudu/du.mec-cast.yml`](../../deploy/lab/ocudu/du.mec-cast.yml)
 into `gnb_zmq.yaml` (`metrics.enable_json`, the `layers`, and `remote_control`
-on 127.0.0.1:8001). Those keys work unchanged on OCUDU 26.10. Then:
+on 127.0.0.1:8001). The one `gnb` binary also takes the CU's layers from
+[`cu.mec-cast.yml`](../../deploy/lab/ocudu/cu.mec-cast.yml), but keep its
+`remote_control` on 8001: port 8011 is for a separate `ocu`. `enable_json`,
+the scheduler, MAC and RLC layers and `remote_control` have run on this
+testbed; the other layers are read from the 26.10 source and not yet run.
+Then:
 
 ```bash
-make up-local-5g RAN=1                # adds ran-collector; may recreate the client
+make up-local-5g RAN=1                # adds du-collector; may recreate the client
 make attach-local-5g RESTART=1        # the gNB loads the new config; srsUE follows
 ```
 
 `RESTART=1` because the gNB config changed: the radio must restart even if
-the link was up. The admin then shows three nodes: the gNB, the edge and
-`client-ue-local-0`.
+the link was up. The admin then shows three nodes: the DU (`du-<host>-0`),
+the edge and `client-ue-local-0`. During a run it warns `WF_CU_ABSENT`: no
+`cu-collector` runs until this testbed runs `odu` and `ocu` apart.
 
-KPIs land in `runs/<run_id>/ran/` (`kpi.csv`, `samples.csv`, `reports.jsonl`),
+KPIs land in `runs/<run_id>/ran-du/` (`kpi.csv`, `samples.csv`, `reports.jsonl`),
 joined to the application data by run id. Check the join:
 
 ```bash
@@ -573,7 +579,7 @@ The tap names the UE by its RNTI (e.g. `17921` = `0x4601`); KPM in Part 3 calls
 the same UE `e2:0`.
 
 The OCUDU 26.10 metrics schema has no committed fixture yet. After the first
-good run, capture one ([deploy manual, step 5](../operations/deploy-manual.md#the-gnb--metrics-tap-e2-and-the-ric)):
+good run, capture one ([deploy manual, step 5](../operations/deploy-manual.md#the-du-and-cu--metrics-taps-e2-and-the-ric)):
 
 ```bash
 bash scripts/ran-fixture.sh <run_id> 26.10.0 ws
@@ -597,7 +603,7 @@ at the pin in [`deploy/lab/ric/oran-sc-ric.sh`](../../deploy/lab/ric/oran-sc-ric
 modified (ADR-0010). `oran-sc-ric.sh` starts it, runs the stock KPM monitor, and runs
 the mec-cast xApp inside the RIC's xApp runner. This part is the lab's E2
 procedure
-([deploy manual, steps 6–8](../operations/deploy-manual.md#the-gnb--metrics-tap-e2-and-the-ric))
+([deploy manual, steps 6–8](../operations/deploy-manual.md#the-du-and-cu--metrics-taps-e2-and-the-ric))
 on one host, plus what OCUDU 26.10 needs that srsRAN did not
 ([3.7](#37-what-ocudu-2610-needs-from-the-e2-path)).
 
@@ -817,7 +823,7 @@ directions under the cap and after it:
 T0=$(awk -F, 'NR==2{print $1}' runs/$RUN/ran-kpm/control.csv)
 awk -F, -v t0=$T0 '$6 ~ /ue\.(ul|dl)_throughput_bps/ { p = ($2 < t0+30e9) ? "capped" : "free";
   s[$6" "p]+=$7; n[$6" "p]++ } END { for (k in s) printf "%-28s %.2f Mbit/s\n", k, s[k]/n[k]/1e6 }' \
-  runs/$RUN/ran/kpi.csv | sort
+  runs/$RUN/ran-du/kpi.csv | sort
 ```
 
 Record what you see: it is calibration step 0.1 of the

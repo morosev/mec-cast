@@ -67,7 +67,7 @@ COMPOSE_ADMIN := $(COMPOSE) -f deploy/compose/admin.yml
 # local.yml alone must keep producing comparable measurements.
 COMPOSE_RENDER := $(COMPOSE) -f deploy/compose/render.yml
 COMPOSE_RENDER_ADMIN := $(COMPOSE_ADMIN) -f deploy/compose/render.yml
-# The RAN side, simulated: gnb-sim plus the real collector. An overlay for the
+# The RAN side, simulated: ran-sim plus the real DU collector. An overlay for the
 # same reason again, and the way to exercise the collector without a lab.
 COMPOSE_RAN := $(COMPOSE) -f deploy/compose/ran.yml
 COMPOSE_RAN_ADMIN := $(COMPOSE_ADMIN) -f deploy/compose/ran.yml
@@ -182,7 +182,7 @@ test-admin: ## Admin control-plane tests + the node clients (ROS2, Node)
 	  echo "ERROR: clients/webrtc_native has no node_modules. Run: cd clients/webrtc_native && npm install"; exit 1; }
 	cd clients/webrtc_native && npm test --silent
 
-# The RAN data model (ran/py) and the E2 xApp (ran/xapp), against gnb-sim's E2
+# The RAN data model (ran/py) and the E2 xApp (ran/xapp), against ran-sim's E2
 # feed in-process. Run with the admin venv, which has pytest and websockets;
 # CI runs the same suites on Python 3.8, the RIC's xApp runner.
 test-ran: ## RAN data model + E2 xApp (Python)
@@ -344,21 +344,21 @@ up-render-admin: build-ros2 ## Return path + renderer, driven by the control pla
 	@echo "admin page: http://localhost:8099/admin"
 	@$(call render_hint,$(COMPOSE_RENDER_ADMIN),up-render-admin,admin)
 
-# RAN_SOURCE picks the collector's transport (auto | udp | ws); gnb-sim always
-# speaks both, as a gNB configured for either would.
-up-ran: build-ros2 ## Local topology + a simulated gNB and the RAN collector
+# RAN_SOURCE picks the collector's transport (auto | udp | ws); ran-sim always
+# speaks both, as a DU configured for either would.
+up-ran: build-ros2 ## Local topology + a simulated RAN and the DU collector
 	RUN_ID=$${RUN_ID:-$$( (uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid) | tr 'A-F' 'a-f')} \
 	  $(COMPOSE_RAN) up -d --build $(NETEM_SCALE)
-	@echo "ran collector source=$${RAN_SOURCE:-auto}; KPIs land in runs/<run_id>/ran/"
-	@echo "  $(COMPOSE_RAN) logs ran-collector gnb-sim"
+	@echo "du collector source=$${RAN_SOURCE:-auto}; KPIs land in runs/<run_id>/ran-du/"
+	@echo "  $(COMPOSE_RAN) logs du-collector ran-sim"
 
-up-ran-admin: build-ros2 ## Simulated gNB + collector, driven by the control plane
+up-ran-admin: build-ros2 ## Simulated RAN + DU collector, driven by the control plane
 	ADMIN_URL=ws://admin:8099/ws/node $(COMPOSE_RAN_ADMIN) up -d --build $(NETEM_SCALE)
-	@echo "admin page: http://localhost:8099/admin   (the gNB node is gnb-gnb-local-0)"
+	@echo "admin page: http://localhost:8099/admin   (the DU node is du-ran-local-0)"
 
 # Through make, not a bare `compose up --build`: the build args need
 # VCS_REF/VERSION exported, or the rebuild stamps every node `unknown` and
-# WF_VERSION_SKEW goes quiet. RAN=1 adds the gNB metrics tap.
+# WF_VERSION_SKEW goes quiet. RAN=1 adds the RAN metrics tap (du-collector).
 up-local-5g: build-ros2 ## Pipeline over a local OCUDU + srsUE + Open5GS link (Ubuntu)
 	$(COMPOSE_5G) --profile $(MIDDLEWARE) $(if $(RAN),--profile ran) up -d --build
 	@echo "admin page: http://localhost:8099/admin   (the UE appears once it is attached)"
@@ -450,4 +450,4 @@ help: ## Show this help
 	         {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 	@printf '\n\033[1mDeploying to the lab\033[0m\n'
 	@printf '  Not a make target: \033[36mbash deploy/lab/deploy.sh ROLE user@host\033[0m\n'
-	@printf '  Roles: ue, gnb, edge, infra, relay · see docs/operations/deploy-manual.md\n'
+	@printf '  Roles: ue, du, cu, edge, infra, relay · see docs/operations/deploy-manual.md\n'

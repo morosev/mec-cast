@@ -1,15 +1,15 @@
 #!/bin/bash
 # Collect run data from every host into one tree, and optionally archive it.
 #
-#   bash scripts/collect-runs.sh ops@ue ops@edge ops@gnb        # dry run
-#   bash scripts/collect-runs.sh -a ops@ue ops@edge ops@gnb     # transfer
+#   bash scripts/collect-runs.sh ops@ue ops@edge ops@du ops@cu        # dry run
+#   bash scripts/collect-runs.sh -a ops@ue ops@edge ops@du ops@cu     # transfer
 #   bash scripts/collect-runs.sh -a -b /srv/archive ops@ue ...  # + .tar.gz
 #   bash scripts/collect-runs.sh -a -r <run-id> ops@ue ...      # one run
 #
 # A run is NOT in one place. Each host writes only the sites it runs -- the UE
-# has pub-* and render-*, the edge has edge-0, the gNB has ran, infra has
-# run.json -- so `runs/<id>/` is a different fragment on each machine and no
-# single host has ever held a whole run. This merges them.
+# has pub-* and render-*, the edge has edge-0, the DU has ran-du, the CU has
+# ran-cu, infra has run.json -- so `runs/<id>/` is a different fragment on
+# each machine and no single host has ever held a whole run. This merges them.
 #
 # DRY RUN BY DEFAULT, and it never deletes anything anywhere: no --delete, on
 # either side. The remote fragments stay put, and a second host's files are

@@ -114,10 +114,10 @@ def _rising(record: NodeRecord, key: str) -> bool | None:
     None when there is no previous sample yet — the first pass after a node
     connects must not be read as "flat" — and None when the counter went
     DOWN: it was reset, which is no evidence either way. Nodes restart their
-    counters per run, and the gNB collector reports its idle count before a
-    run and the run's own count after, so the first pass after every start
-    saw e.g. 120 -> 9 and raised WF_GNB_SILENT on a collector receiving
-    reports at full rate. It failed CI intermittently, timing-dependent.
+    counters per run, and a RAN collector reports its idle count before a run
+    and the run's own count after, so the first pass after every start saw
+    e.g. 120 -> 9 and raised the silent-collector finding on a collector
+    receiving reports at full rate. It failed CI intermittently, timing-dependent.
     """
     if key not in record.counters or key not in record.previous_counters:
         return None
@@ -161,10 +161,18 @@ _ABSENCE_PROSE: dict[NodeType, tuple[str, str]] = {
         "On the receiving UE: `node client.js <config>` with role recv, mode relay, and "
         "ADMIN_URL (or admin_url) pointing at this service.",
     ),
-    NodeType.GNB: (
-        "No gNB collector is connected; this run will have no RAN KPIs.",
-        "Deploy the gnb role with `bash deploy/lab/deploy.sh gnb <user@host>`, "
-        "or accept the run without RAN metrics — it is still a valid latency run.",
+    NodeType.DU: (
+        "No DU collector is connected; this run will have no DU metrics "
+        "(scheduler, MAC, RLC, PHY).",
+        "Deploy the du role on the DU host with `bash deploy/lab/deploy.sh du "
+        "<user@host>`, or accept the run without RAN metrics — it is still a "
+        "valid latency run.",
+    ),
+    NodeType.CU: (
+        "No CU collector is connected; this run will have no CU metrics (PDCP, NGAP, RRC).",
+        "Deploy the cu role on the CU host with `bash deploy/lab/deploy.sh cu "
+        "<user@host>`. A testbed running OCUDU's single `gnb` binary has no "
+        "separate CU: its DU collector carries the CU's metrics too.",
     ),
 }
 
@@ -190,7 +198,7 @@ def diagnose(
     online = registry.online()
 
     # Everything role-shaped below is judged WITHIN a zone. A flat partition
-    # would let a gNB in zone B satisfy zone A's WF_GNB_ABSENT, and would
+    # would let a DU in zone B satisfy zone A's WF_DU_ABSENT, and would
     # pair every client against every edge across zones — N x M spurious
     # WF_QOS_MISMATCH and WF_NO_PEER findings the moment a second zone
     # exists. An undeclared deployment has exactly one zone, so this is the
@@ -204,7 +212,8 @@ def diagnose(
 
     clients = [r for r in online if r.node_type == NodeType.CLIENT]
     edges = [r for r in online if r.node_type == NodeType.EDGE]
-    gnbs = [r for r in online if r.node_type == NodeType.GNB]
+    ran_collectors = [r for r in online if r.node_type in (NodeType.DU, NodeType.CU)]
+    dus = [r for r in online if r.node_type == NodeType.DU]
     xapps = [r for r in online if r.node_type == NodeType.XAPP]
     renderers = [r for r in online if r.node_type == NodeType.RENDER]
 
@@ -312,9 +321,9 @@ def diagnose(
                     )
                 )
 
-    # A renderer is optional like the gNB, so its absence is not reported at
-    # all — only a renderer that is present and starved, which means the edge
-    # is not sending the downlink it is being asked to draw.
+    # A renderer is optional like the RAN collectors, but its absence is not
+    # reported at all — only a renderer that is present and starved, which
+    # means the edge is not sending the downlink it is being asked to draw.
     for render in renderers:
         if not robotics_active or not render.subscribed:
             continue
@@ -347,7 +356,7 @@ def diagnose(
     # an edge still on zenoh/tcp. Across middlewares nothing flows at all;
     # across links of one middleware the data crosses two transports, so a
     # comparison would measure a mixture -- and nothing in the CSVs would show
-    # it. Nodes with no ROS session (the gNB collector, the E2 xApp) are not
+    # it. Nodes with no ROS session (the DU and CU collectors, the E2 xApp) are not
     # compared, whatever they report.
     for zone in zones:
         reported = {
@@ -702,22 +711,25 @@ def diagnose(
                         )
                     )
 
-    # --- the gNB ----------------------------------------------------------
-    for gnb in gnbs:
-        if _rising(gnb, "datagrams") is False:
+    # --- the DU and CU collectors -------------------------------------------
+    for collector in ran_collectors:
+        if _rising(collector, "datagrams") is False:
+            role = str(collector.node_type)  # du | cu
+            params = collector.params or {}
             findings.append(
                 Finding(
-                    "WF_GNB_SILENT",
+                    f"WF_{role.upper()}_SILENT",
                     "warn",
-                    gnb.node_id,
-                    f"{gnb.node_id} is listening but srsRAN is sending it nothing "
-                    f"(source: {(gnb.params or {}).get('source') or 'udp'}, "
-                    f"at {(gnb.params or {}).get('bind') or '?'}).",
-                    "srsRAN 25.04+ exports metrics over a WebSocket: set "
-                    "metrics.enable_json and remote_control (enabled, port 8001) in gnb.yml "
-                    "and GNB_METRICS_SOURCE=ws or auto here. Up to 24.x it pushes UDP: set "
-                    "metrics.addr/port in gnb.yml to this host and port 55555. A ws source "
-                    "that cannot connect says why in its status (ws_last_error).",
+                    collector.node_id,
+                    f"{collector.node_id} is listening but the {role.upper()} is sending it "
+                    f"nothing (source: {params.get('source') or 'udp'}, "
+                    f"at {params.get('bind') or '?'}).",
+                    f"The {role.upper()} exports metrics over its remote_control WebSocket: "
+                    "set metrics.enable_json and remote_control (enabled, port 8001) in its "
+                    f"config (deploy/lab/ocudu/{role}.mec-cast.yml) and RAN_METRICS_SOURCE=ws "
+                    "or auto here. A ws source that cannot connect says why in its status "
+                    "(ws_last_error). srsRAN up to 24.x pushed UDP instead: metrics.addr/port "
+                    "to this host, port 55555.",
                 )
             )
 
@@ -732,10 +744,10 @@ def diagnose(
                     xapp.node_id,
                     f"{xapp.node_id} is up but the RIC has no E2 node connected "
                     f"(adapter {params.get('adapter') or '?'}).",
-                    "Point the gNB at the RIC: gnb.yml e2: addr <infra host>, bind_addr "
-                    "<gNB host>, port 36421 (deploy/lab/srsran/gnb.mec-cast.yml). Check "
+                    "Point the DU at the RIC: the DU config's e2: addr <infra host>, "
+                    "bind_addr <DU host>, port 36421 (deploy/lab/ocudu/du.mec-cast.yml). Check "
                     f"`bash deploy/lab/ric/{ric_script(params)} status`. Start the RIC before "
-                    "the gNB; oran-sc-ric also refuses a reconnect for 60 s after a disconnect.",
+                    "the DU; oran-sc-ric also refuses a reconnect for 60 s after a disconnect.",
                     zone=zone_of(xapp),
                 )
             )
@@ -779,13 +791,14 @@ def diagnose(
     # Throughput is the one quantity both measure (ran/schema/metrics.md). A
     # gap here is either a real disagreement or a wrong KPM scale — the
     # catalogue's "verify" column — and either way it must not pass silently.
+    # The DU's scheduler is where UE throughput is, so it is the JSON side.
     for xapp in xapps:
-        for gnb in gnbs:
-            if zone_of(gnb) != zone_of(xapp) or not (gnb.run_id and gnb.run_id == xapp.run_id):
+        for du in dus:
+            if zone_of(du) != zone_of(xapp) or not (du.run_id and du.run_id == xapp.run_id):
                 continue
             for direction in ("dl", "ul"):
                 key = f"ue_{direction}_throughput_bps"
-                a, b = gnb.counters.get(key), xapp.counters.get(key)
+                a, b = du.counters.get(key), xapp.counters.get(key)
                 if a is None or b is None:
                     continue
                 hi, lo = max(a, b), min(a, b)

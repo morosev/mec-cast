@@ -90,7 +90,7 @@ class MecCastNode(Node):
         self.declare_parameter("runs_dir", os.environ.get("RUNS_DIR") or "runs")
         self.declare_parameter("logging_url", os.environ.get("LOGGING_URL", ""))
         self.declare_parameter("admin_url", os.environ.get("ADMIN_URL", ""))
-        # ZONE: a gNB, its UEs and its edge.
+        # ZONE: a DU, its UEs and its edge.
         self.declare_parameter("zone", os.environ.get("ZONE", ""))
         # Which PHC to judge clock health against. NOT hardcoded to /dev/ptp0:
         # index 0 is whichever NIC the driver registered first, which on a

@@ -16,9 +16,11 @@ UE, i.e. when it was about to go on the air — or ``recv_ns`` with ``--at
 recv``. Both are on the shared clock; across hosts that join is only as good
 as PTP (docs/architecture/timing-model.md), and the summary says which.
 
-RAN rows come from ``ran/kpi.csv`` (json, the collector) or ``ran-kpm/kpi.csv``
-(kpm, the xApp). A run recorded before kpi.csv existed is re-normalised from
-``ran/reports.jsonl`` with the same rules (ran/py, mec_cast_ran).
+RAN rows come from ``ran-du/kpi.csv`` (json, the DU's collector) or
+``ran-kpm/kpi.csv`` (kpm, the xApp). A run recorded before kpi.csv existed is
+re-normalised from ``ran-du/reports.jsonl`` with the same rules (ran/py,
+mec_cast_ran). Runs recorded before the DU/CU split wrote ``ran/``: rename
+it to ``ran-du/`` once.
 
 Standard library only. The summary is descriptive — a Pearson coefficient per
 metric against network and end-to-end delay — not a model; it is there to say
@@ -44,7 +46,7 @@ from mec_cast_ran import UeIndex, normalise_json  # noqa: E402
 
 
 def load_ran(run: Path, source: str) -> list[dict]:
-    leaf = "ran" if source == "json" else "ran-kpm"
+    leaf = "ran-du" if source == "json" else "ran-kpm"
     kpi = run / leaf / "kpi.csv"
     if kpi.exists():
         with kpi.open() as f:
@@ -211,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
           f"max age {max_age / 1e6:.0f} ms, joined at {args.at}_ns)")
     print("cross-host join: valid only under a reliable PTP lock (check context.ptp.reliable)")
     print("r is descriptive: RAN state and delay are both autocorrelated, so |r| ~0.5 arises")
-    print("by chance over a short run. Measured on gnb-sim, whose RAN model is NOT coupled to")
+    print("by chance over a short run. Measured on ran-sim, whose RAN model is NOT coupled to")
     print("the network at all: r(cqi, network) = -0.69 over 45 s. Compare runs; do not read one.")
     print(f"\n{'metric':40s} {'n':>6s} {'mean':>14s} {'r(network)':>11s} {'r(e2e)':>9s}")
     for m in metrics:

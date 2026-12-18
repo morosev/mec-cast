@@ -20,14 +20,14 @@ compose/         Local topology
   local.yml        zenoh router or DDS discovery server (profile = MIDDLEWARE), lidar client, netem sidecar, edge
   logging.yml      logging service + postgres
   render.yml       edge return path + the UE renderer (ADR-0009)
-  ran.yml          gnb-sim + ran-collector + xapp: both RAN sources without a radio
+  ran.yml          ran-sim + du-collector + xapp: both RAN sources without a radio
   local-5g.yml     middleware centre + edge on the N6 side, lidar client behind srsUE (local 5G)
 lab/             Per-role compose files for the real testbed
   systemd/       units that start a role, or a WebRTC client, at boot and stop it at shutdown
-  compose.{ue,edge,infra,gnb}.yml
+  compose.{ue,edge,infra,du,cu,relay}.yml
   deploy.sh        rsync + build + up, per role
-  ran-check.sh     on the gNB host: srsRAN version, metrics transport, collector, admin view
-  srsran/          gnb.yml sections mec-cast needs (metrics, remote_control, e2, pcap)
+  ran-check.sh     on the DU or CU host: build, metrics transport, collector, admin view
+  ocudu/           the DU and CU config sections mec-cast needs (metrics, remote_control, e2, pcap, slice)
   ric/             the near-RT RIC, one of two, side by side (ADR-0010, ADR-0012):
     oran-sc-ric.sh   the O-RAN SC RIC, pinned and run beside the repo
     flexric.sh       FlexRIC, built into mec-cast-flexric (flexric/Dockerfile)

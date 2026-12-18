@@ -108,11 +108,11 @@ class TestPayloads:
         # Forward compatibility: a newer node may add a field.
         frame = p.build(
             p.MessageType.STATUS,
-            p.StatusPayload(node_type=p.NodeType.GNB, state=p.NodeState.RUNNING),
+            p.StatusPayload(node_type=p.NodeType.DU, state=p.NodeState.RUNNING),
         )
         frame["payload"]["invented_later"] = {"nested": True}
         _, got = p.parse(frame)
-        assert got.node_type is p.NodeType.GNB
+        assert got.node_type is p.NodeType.DU
 
     def test_a_malformed_payload_is_rejected_naming_the_type(self):
         frame = p.build(p.MessageType.HELLO, {"node_type": "toaster"})
@@ -139,7 +139,7 @@ class TestNodeId:
         assert p.node_id(p.NodeType.CLIENT, "ue01", 2) == "client-ue01-2"
 
     def test_the_same_inputs_give_the_same_id_across_restarts(self):
-        assert p.node_id("gnb", "gnb01", 0) == p.node_id(p.NodeType.GNB, "gnb01", 0)
+        assert p.node_id("du", "du01", 0) == p.node_id(p.NodeType.DU, "du01", 0)
 
 
 class TestSharedVectors:

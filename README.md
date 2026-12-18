@@ -80,8 +80,8 @@ More detail: [architecture overview and lab deployment](docs/diagrams/README.md)
 
 **RAN observability and control**
 
-- The srsRAN or OCUDU gNB's scheduler metrics through a JSON tap (UDP or
-  WebSocket), normalised to one data model
+- OCUDU's DU and CU metrics (scheduler, MAC, RLC, PHY; PDCP, NGAP, RRC)
+  through a JSON tap beside each, normalised to one data model
   ([RAN data model](ran/schema/metrics.md)).
 - An E2 xApp on the near-RT RIC, on the O-RAN SC RIC or FlexRIC: KPM
   monitoring, and a PRB quota through RC that is scoped to a run, recorded
@@ -97,7 +97,7 @@ More detail: [architecture overview and lab deployment](docs/diagrams/README.md)
   `runs/<run_id>/run.json`
   ([admin service](docs/operations/admin-service.md),
   [admin manual](docs/operations/admin-manual.md)).
-- Zones (a gNB, its UEs and its edge) declared in a topology file, so
+- Zones (a DU, its UEs and its edge) declared in a topology file, so
   several groups measure independently.
 - Checks on the deployment before and during a run: middleware or codec
   mismatches, clock offset, version skew, a renderer on another host than
@@ -107,7 +107,7 @@ More detail: [architecture overview and lab deployment](docs/diagrams/README.md)
 
 - One laptop with Docker; one host with a software 5G link (OCUDU, srsUE and
   Open5GS over ZMQ, [local 5G](docs/guides/local-5g-ocudu.md)); or the lab:
-  UE, gNB, edge and infra hosts, deployed by `deploy/lab/deploy.sh`
+  UE, DU, CU, edge and infra hosts, deployed by `deploy/lab/deploy.sh`
   ([deploy manual](docs/operations/deploy-manual.md),
   [lab topology](docs/operations/lab-topology.md)).
 - Container images per commit in GHCR, and versioned releases; every node
@@ -179,9 +179,9 @@ sources (a JSON tap and an E2 xApp), and why point clouds are coded with G-PCC.
 | Telemetry crate (+ PyO3, C ABI) | Working, tested |
 | ROS2 profile on Zenoh or Fast DDS | Working; netem e2e green on zenoh/tcp, dds/udp and dds/tcp; Fast DDS not yet lab-verified |
 | WebRTC profile → telemetry | Receiver (site 4) recording; verified end to end on macOS with synthetic video |
-| RAN metrics tap | UDP and WebSocket (srsRAN 25.04+) sources, normalised to `kpi.csv`; tested against fixtures and `gnb-sim` (`make up-ran`); not yet verified on the lab gNB |
-| E2 xApp (KPM) | Implemented; e2e green against `gnb-sim`; `osc` adapter brought up inside the real RIC runner; not yet verified against a srsRAN E2 agent |
-| RAN control (RC PRB quota) | Implemented, run-scoped ([ADR-0011](docs/architecture/adr/0011-run-scoped-ran-control.md)); e2e green against `gnb-sim`; not yet lab-verified |
+| RAN metrics tap | UDP and WebSocket (srsRAN 25.04+) sources, normalised to `kpi.csv`; tested against fixtures and `ran-sim` (`make up-ran`); not yet verified on the lab DU and CU |
+| E2 xApp (KPM) | Implemented; e2e green against `ran-sim`; `osc` adapter brought up inside the real RIC runner; not yet verified against a srsRAN E2 agent |
+| RAN control (RC PRB quota) | Implemented, run-scoped ([ADR-0011](docs/architecture/adr/0011-run-scoped-ran-control.md)); e2e green against `ran-sim`; not yet lab-verified |
 | Logging service submodule | Wired at `services/logging` |
 | Admin control plane | Wired at `services/admin`; `make up-admin`, page on :8099 |
 | str0m fork vendored | `third_party/str0m` (v0.21.0) |

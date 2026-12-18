@@ -1,5 +1,5 @@
 //! The WebSocket source against a stub of srsRAN's `remote_control` server,
-//! and `auto` against a gNB that sends on both transports at once.
+//! and `auto` against a DU that sends on both transports at once.
 //!
 //! The stub does what the srsRAN docs describe: accept, wait for
 //! `{"cmd":"metrics_subscribe"}`, answer it, then push one report per frame.
@@ -23,8 +23,8 @@ fn reports() -> Vec<&'static str> {
 }
 
 /// srsRAN's remote_control, as far as a metrics client sees it.
-fn start_stub_gnb(reports: Vec<&'static str>) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub gnb");
+fn start_stub_du(reports: Vec<&'static str>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub du");
     let addr = listener.local_addr().unwrap();
     thread::spawn(move || {
         let Ok((stream, _)) = listener.accept() else {
@@ -108,7 +108,7 @@ fn temp_dir(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn the_websocket_source_records_every_report_and_no_command_reply() {
-    let gnb = start_stub_gnb(reports());
+    let du = start_stub_du(reports());
     let (url, entries) = start_stub_http();
     let dir = temp_dir("ws");
 
@@ -117,7 +117,7 @@ fn the_websocket_source_records_every_report_and_no_command_reply() {
     cfg.flush_interval = Duration::from_millis(50);
 
     let stop = Arc::new(AtomicBool::new(false));
-    let source = Box::new(WsSource::new(&gnb, Duration::from_millis(50)));
+    let source = Box::new(WsSource::new(&du, Duration::from_millis(50)));
     let collector = {
         let stop = Arc::clone(&stop);
         thread::spawn(move || run(source, cfg, &stop).expect("collector run"))
@@ -146,24 +146,24 @@ fn the_websocket_source_records_every_report_and_no_command_reply() {
         Some(1_762_271_486_845_000_000)
     );
 
-    let csv = std::fs::read_to_string(dir.join("ws-run/ran/samples.csv")).unwrap();
+    let csv = std::fs::read_to_string(dir.join("ws-run/ran-du/samples.csv")).unwrap();
     assert_eq!(csv.lines().count() as u64, 1 + n);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn auto_locks_onto_one_transport_when_the_gnb_sends_on_both() {
-    let gnb = start_stub_gnb(reports());
+fn auto_locks_onto_one_transport_when_the_du_sends_on_both() {
+    let du = start_stub_du(reports());
     let dir = temp_dir("auto");
 
     let udp = UdpSource::bind("127.0.0.1:0", Duration::from_millis(20)).unwrap();
     let udp_addr = udp.describe_addr();
     let source = Box::new(AutoSource::new(
         udp,
-        WsSource::new(&gnb, Duration::from_millis(20)),
+        WsSource::new(&du, Duration::from_millis(20)),
     ));
 
-    // The same reports over UDP too, as a gNB configured for both would.
+    // The same reports over UDP too, as a DU configured for both would.
     let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
     for report in reports() {
         tx.send_to(report.as_bytes(), &udp_addr).unwrap();

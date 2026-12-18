@@ -37,7 +37,7 @@ DEFAULT_METRICS: List[str] = [
 DEFAULT_STYLE = 2
 RETRY_S = 5.0
 # A subscription the E2 node REJECTED will be rejected again for the same
-# request; retrying every 5 s only fills the gNB and submgr logs.
+# request; retrying every 5 s only fills the DU and submgr logs.
 REJECTED_RETRY_S = 60.0
 
 

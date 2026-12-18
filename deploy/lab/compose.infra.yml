@@ -1,7 +1,7 @@
 # Lab role: infra — the admin control plane, logging service and PostgreSQL,
 # shared by every other role.
 #
-# Deploy this first: the UE, edge, and gNB roles all POST snapshots here and
+# Deploy this first: the UE, edge, DU and CU roles all POST snapshots here and
 # will buffer-then-drop if it is unreachable.
 services:
   postgres:

@@ -69,7 +69,7 @@ for line in sys.stdin:
     elif op == "unsubscribe":
         subs.pop(msg.get("id"), None)
     elif op == "control":
-        ok = msg.get("max_prb_ratio") != 13  # 13: the fake gNB refuses
+        ok = msg.get("max_prb_ratio") != 13  # 13: the fake E2 node refuses
         sliced = (msg.get("plmn"), msg.get("sst"), msg.get("sd"))
         send(
             {

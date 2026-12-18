@@ -122,7 +122,7 @@ function bullets(s, x, y, w, h, items, size) {
     "LiDAR + 5G modem", "ROS2 client publishes PointCloud2",
     "stamps capture_ns, send_ns"] });
   box(s, { x: c[1].x, y, w: c[1].w, h, title: "5G network (lab)", lines: [
-    "srsRAN O-CU / O-DU on USRP radios", "Open5GS core, UPF / N6",
+    "OCUDU DU and CU, F1 between, USRP", "Open5GS core, UPF / N6",
     "the impairment under test"] });
   box(s, { x: c[2].x, y, w: c[2].w, h, title: "MEC edge server", lines: [
     "ROS2 ingest node", "stamps recv_ns, process_done_ns",
@@ -133,7 +133,7 @@ function bullets(s, x, y, w, h, items, size) {
 
   const y2 = 3.26;
   box(s, { x: c[1].x, y: y2, w: c[1].w, h: 0.95, title: "RAN — two sources", lines: [
-    "JSON tap: O-DU scheduler KPIs", "E2 xApp: KPM + run-scoped RC"] });
+    "JSON taps: DU scheduler, CU PDCP", "E2 xApp: KPM + run-scoped RC"] });
   box(s, { x: c[2].x, y: y2, w: c[2].w, h: 0.95, title: "Outputs", lines: [
     "per-frame CSV  +  2 s aggregated snapshots"] });
 
@@ -197,13 +197,13 @@ function bullets(s, x, y, w, h, items, size) {
 {
   const s = slideBase(
     "Deployment — lab testbed",
-    "Four roles on four hosts. The impairment is now the real 5G uplink, and clock discipline becomes a hard requirement."
+    "Five roles; the DU and CU may share a host. The impairment is now the real 5G uplink, and clock discipline becomes a hard requirement."
   );
 
   const c = cols(4, 0.42);
   const h = 1.30, y = TOP;
   box(s, { x: c[0].x, y, w: c[0].w, h, title: "ue", lines: ["lidar-client", "behind the 5G modem", "EDGE_HOST, MIDDLEWARE"] });
-  box(s, { x: c[1].x, y, w: c[1].w, h, title: "gnb", lines: ["ran-collector", "beside the srsRAN O-DU", "UDP :55555 or WS :8001"] });
+  box(s, { x: c[1].x, y, w: c[1].w, h, title: "du · cu", lines: ["du- and cu-collector", "beside OCUDU's DU and CU", "WS :8001 and :8011"] });
   box(s, { x: c[2].x, y, w: c[2].w, h, title: "edge", lines: ["router or DDS server + edge", "the MEC app server", "behind the UPF"] });
   box(s, { x: c[3].x, y, w: c[3].w, h, title: "infra", lines: ["logging + postgres + admin", "optional: RIC + E2 xApp", "deploy this first"] });
 
@@ -221,7 +221,7 @@ function bullets(s, x, y, w, h, items, size) {
     "Deploy one role to one host:",
     "bash deploy/lab/deploy.sh infra ops@infra-host",
     "",
-    "Start order: infra → edge → gnb → ue",
+    "Start order: infra → edge → cu → du → ue",
     "Everything posts to the logging service, and the UE dials the edge's router.",
   ], 11.5);
 
@@ -464,10 +464,10 @@ function bullets(s, x, y, w, h, items, size) {
 
   const c = cols(3, 0.42);
   const y = TOP, h = 1.62;
-  box(s, { x: c[0].x, y, w: c[0].w, h, title: "JSON tap — ran-collector", lines: [
-    "srsRAN metrics: UDP (≤ 24.x) or WebSocket",
+  box(s, { x: c[0].x, y, w: c[0].w, h, title: "JSON taps — DU and CU", lines: [
+    "OCUDU metrics over WebSocket (UDP ≤ 24.x)",
     "per-UE MCS, HARQ, BSR, SNR, scheduler delays",
-    "ran/kpi.csv + raw reports"] });
+    "ran-du/kpi.csv + raw reports"] });
   box(s, { x: c[1].x, y, w: c[1].w, h, title: "One RAN data model", lines: [
     "canonical names and units",
     "Rust + Python normalisers, one vector file",
@@ -491,12 +491,12 @@ function bullets(s, x, y, w, h, items, size) {
     "A 25 % cap read 0.252 in KPM, 0.250 in the JSON tap.",
   ], fs: 11 });
   box(s, { x: h2[1].x, y: 4.74, w: h2[1].w, h: 1.25, title: "Not yet verified", lines: [
-    "Against a srsRAN E2 agent and on the lab gNB.",
+    "On the lab DU and CU, split over F1.",
     "Units marked verify in ran/schema/metrics.md.",
   ], fs: 11 });
 
   note(s, M, 6.18, CW, 0.5, [
-    "ADR-0010 keeps both sources; ADR-0011 sets the control rules. Tested end to end against gnb-sim, without a radio.",
+    "ADR-0010 keeps both sources; ADR-0011 sets the control rules. Tested end to end against ran-sim, without a radio.",
   ], 11);
 }
 

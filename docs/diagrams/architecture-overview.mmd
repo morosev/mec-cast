@@ -18,10 +18,12 @@ flowchart LR
     LIDAR --> ROSC
   end
 
-  subgraph NET["5G network — lab"]
-    GNB["srsRAN — O-CU / O-DU<br/>MAC scheduler in the DU · USRP radio"]
+  subgraph NET["5G network — lab, OCUDU"]
+    DU["DU (odu)<br/>MAC scheduler · USRP radio"]
+    CU["CU (ocu)<br/>PDCP · RRC"]
     CORE["Open5GS core<br/>UPF / N6"]
-    GNB --> CORE
+    DU -->|"F1"| CU
+    CU -->|"N3"| CORE
   end
 
   subgraph EDGE["MEC edge server"]
@@ -33,18 +35,19 @@ flowchart LR
   ADMIN["mec-cast-admin<br/>run control plane · WebSocket"]
 
   subgraph RANS["RAN sources — one data model"]
-    RANC["ran-collector — JSON tap<br/>O-DU scheduler KPIs"]
+    RANC["du-collector, cu-collector — JSON taps<br/>DU scheduler · CU PDCP KPIs"]
     XAPP["E2 xApp on the near-RT RIC<br/>KPM monitoring · run-scoped RC"]
   end
   SPINE["mec-cast-telemetry — shared spine<br/>64-byte TimingEnvelope · DelayStats · clocks + PTP · lock-free recorder"]
   CSV["Per-frame CSV<br/>runs/&lt;RUN_ID&gt;/"]
   LOG["Logging service + PostgreSQL<br/>2 s aggregated snapshots"]
 
-  ROSC -->|"Uu — PointCloud2, raw or G-PCC coded"| GNB
+  ROSC -->|"Uu — PointCloud2, raw or G-PCC coded"| DU
   CORE -->|"UPF / N6"| ZR
   EN -.->|"mec_cast/result — voxel cloud, opt-in, raw or G-PCC"| RENDER
-  GNB -.->|"JSON · UDP / WS"| RANC
-  GNB <-.->|"E2 · KPM, RC"| XAPP
+  DU -.->|"JSON · WS"| RANC
+  CU -.->|"JSON · WS"| RANC
+  DU <-.->|"E2 · KPM, RC"| XAPP
   XAPP -->|"ran-kpm/ · same data model"| CSV
 
   ROSC --- SPINE
@@ -66,7 +69,7 @@ flowchart LR
   PTP -.-> EDGE
   PTP -.-> RANC
 
-  class LIDAR,ROSC,RENDER,GNB,CORE,ZR,EN,RANC,XAPP,ADMIN comp
+  class LIDAR,ROSC,RENDER,DU,CU,CORE,ZR,EN,RANC,XAPP,ADMIN comp
   class SPINE spine
   class CSV,LOG store
   class PTP note

@@ -203,7 +203,7 @@ class OscPort(E2Port):
         # request; whether the E2 node accepted it arrives afterwards, as a
         # notification mapping the SubscriptionId to the E2EventInstanceId.
         # A refused subscription maps to 0 -- seen against OCUDU 26.10 for an
-        # unsupported metric ("Action not supported" in the gNB log,
+        # unsupported metric ("Action not supported" in the DU log,
         # RICSubscriptionFailure at submgr). Without this check the xApp
         # reported kpm_subscribed=true and the only symptom was WF_KPM_SILENT.
         deadline = time.monotonic() + SUB_CONFIRM_S
@@ -214,7 +214,7 @@ class OscPort(E2Port):
             raise SubscriptionRejected(
                 f"E2 node {node} rejected the KPM subscription (style {style}, "
                 f"metrics {metrics}): an unsupported metric, style or UE id. "
-                "See submgr's log and the gNB's E2 log ('Action not supported')"
+                "See submgr's log and the DU's E2 log ('Action not supported')"
             )
         if sub.e2_event_instance_id is None:
             log.warning(

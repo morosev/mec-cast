@@ -89,18 +89,19 @@ ports:
   logging_api:    {port: 8000,  proto: http, note: "published on the host"}
   postgres:       {port: 5432,  proto: tcp,  note: "NOT published by default; internal to the compose network"}
   postgres_debug: {port: 5433,  proto: tcp,  note: "host port only via expose-db.yml overlay; avoids colliding with a host PostgreSQL"}
-  gnb_metrics:    {port: 55555, proto: udp,  note: "ran-collector binds this for srsRAN <= 24.x; set in gnb.yml metrics.addr/port"}
-  gnb_remote_control: {port: 8001, proto: ws, note: "srsRAN 25.04+ remote_control WebSocket on the gNB host; ran-collector connects and sends metrics_subscribe (GNB_METRICS_WS)"}
+  ran_metrics_udp: {port: 55555, proto: udp, note: "a RAN collector binds this for srsRAN <= 24.x (RAN_METRICS_ADDR), set in its metrics.addr/port; OCUDU does not push UDP"}
+  du_remote_control: {port: 8001, proto: ws, note: "OCUDU's remote_control WebSocket on the DU host (odu), loopback; du-collector connects and sends metrics_subscribe (RAN_METRICS_WS)"}
+  cu_remote_control: {port: 8011, proto: ws, note: "the CU's (ocu) remote_control, off OCUDU's default 8001 so a DU and a CU can share a host (deploy/lab/ocudu/cu.mec-cast.yml); cu-collector connects"}
   ric_e2:         {port: 36421, proto: sctp, note: "near-RT RIC E2 on the infra host, one RIC at a time (ADR-0012): oran-sc-ric e2term, published by deploy/lab/ric/oran-sc-ric.override.yml, or FlexRIC nearRT-RIC on the host network (deploy/lab/ric/flexric.sh); needs the sctp kernel module"}
   flexric_e42:    {port: 36422, proto: sctp, note: "FlexRIC nearRT-RIC E42, where xApps connect; host network, same host (mec-cast-e2-bridge)"}
-  sim_e2:         {port: 8002, proto: ws, note: "gnb-sim's E2 feed for the xApp's sim adapter (local only; deploy/compose/ran.yml)"}
+  sim_e2:         {port: 8002, proto: ws, note: "ran-sim's E2 feed for the xApp's sim adapter (local only; deploy/compose/ran.yml)"}
   signaling:      {port: 8080,  proto: ws,   note: "WebRTC signaling server, peer-to-peer calls of the media profile"}
   media_relay:    {port: 8090,  proto: "http+udp", note: "media relay (edge/media-relay, lab role relay): WHIP/WHEP on TCP and all media on UDP, the same port number (RELAY_PORT); clients dial out to it"}
   admin_api:      {port: 8099,  proto: "http+ws", note: "admin control plane and operator page; management LAN only, no auth"}
   render_viewer:  {port: 9876,  proto: http, note: "rerun web viewer page on the UE; only with sink=rerun; management LAN only, no auth"}
   render_stream:  {port: 9877,  proto: "grpc", note: "the log stream the viewer page connects to. BOTH ports must be reachable from the operator's BROWSER — publishing only 9876 gives a page that loads and never fills in (ADR-0009)"}
 
-# --- environment contract (identical across ROS2 nodes, ran-collector, addon)
+# --- environment contract (identical across ROS2 nodes, the RAN collectors, addon)
 env:
   RUN_ID:      {default: "dev-run", note: "becomes trace_id; MUST match across all components of one run"}
   RUNS_DIR:    {default: "runs",    note: "base output dir; /runs inside containers"}
@@ -109,10 +110,13 @@ env:
   RELAY_PUBLIC_IP: {default: null, note: "relay only, REQUIRED in the lab: the address clients reach it at (the N6 address); its one ICE candidate"}
   RELAY_STATS_INTERVAL_MS: {default: 1000, note: "relay only: WebRTC stats per stream to relay/webrtc.csv and the logging service; 0 off. The clients' equivalent is the config key stats_interval_ms"}
   RELAY_PORT:  {default: 8090, note: "relay lab role: WHIP/WHEP (tcp) and media (udp); natively RELAY_HTTP and RELAY_UDP"}
-  GNB_METRICS_ADDR:   {default: "0.0.0.0:55555", note: "ran-collector only"}
+  RAN_NODE:    {default: "du", note: "RAN collector only: du | cu. The admin node type, the run folder (ran-du/ or ran-cu/) and context.ran_node on its log entries"}
+  RAN_METRICS_SOURCE: {default: "auto", note: "RAN collector only: udp | ws | auto. The lab compose files set ws: auto would also bind UDP 55555, which a second collector on the host would find taken"}
+  RAN_METRICS_ADDR:   {default: "0.0.0.0:55555", note: "RAN collector only: the UDP bind (srsRAN <= 24.x)"}
+  RAN_METRICS_WS:     {default: "127.0.0.1:8001 (du) / 127.0.0.1:8011 (cu)", note: "RAN collector only: the component's remote_control, host:port or ws:// URL"}
   MECLOG_BUILD_CONTEXT: {default: "../../services/logging", note: "compose build context for the logging service"}
-  INFRA_HOST:  {default: null, note: "lab only, REQUIRED for ue/gnb/edge. The infra HOST, which serves logging :8000 and the admin :8099 -- not one service. Called LOGGING_HOST until 2026-08-30, when the admin moved off the edge and the old name covered half of what it addresses; deploy.sh still accepts it once, with a notice"}
-  EDGE_HOST:   {default: null, note: "lab only, REQUIRED for ue/gnb. The edge host, where the UE dials the middleware's centre (Zenoh router or Fast DDS Discovery Server)"}
+  INFRA_HOST:  {default: null, note: "lab only, REQUIRED for ue/edge/du/cu/relay. The infra HOST, which serves logging :8000 and the admin :8099 -- not one service. Called LOGGING_HOST until 2026-08-30, when the admin moved off the edge and the old name covered half of what it addresses; deploy.sh still accepts it once, with a notice"}
+  EDGE_HOST:   {default: null, note: "lab only, REQUIRED for ue. The edge host, where the UE dials the middleware's centre (Zenoh router or Fast DDS Discovery Server)"}
   MIDDLEWARE:  {default: "zenoh", note: "zenoh | dds, the same on EVERY host of a deployment (ADR-0013). Also selects the compose profile, i.e. which centre the edge runs. Fixed at node start: changing it means recreating the containers"}
   MIDDLEWARE_LINK: {default: "tcp (zenoh) / udp (dds)", note: "zenoh: tcp | quic; dds: udp | tcp. Any other pair stops the container (exit 64)"}
   CODEC: {default: "none", note: "none | gpcc (ADR-0014): clouds G-PCC coded on mec_cast/cloud_gpcc and the edge's result on mec_cast/result_gpcc. A run's params.codec overrides it; lidar client, edge and renderer must agree, a mismatched pair exchanges nothing"}
@@ -129,7 +133,7 @@ env:
   DATASET:         {default: "", note: "lidar client, PATTERN=dataset: the replay directory's name under DATASETS_DIR (/datasets in the UE containers, mounted read-only from datasets/)"}
   DATASET_START:   {default: "0", note: "lidar client, PATTERN=dataset: the first frame a run replays"}
   DATASET_POINTS:  {default: "0", note: "lidar client, PATTERN=dataset: an even subsample of each sweep; 0 keeps every point"}
-  ZONE:            {default: "", note: "which zone -- a gNB, its UEs and its edge, not a radio cell -- a node reports in `hello`. Empty = undeclared; the admin treats it as the single default zone"}
+  ZONE:            {default: "", note: "which zone -- a DU, its UEs and its edge, not a radio cell -- a node reports in `hello`. Empty = undeclared; the admin treats it as the single default zone"}
   PTP_DEVICE:      {default: "/dev/ptp0", note: "host PHC, mapped to /dev/ptp0 INSIDE the container so only this line is host-specific. Index 0 is whichever NIC the driver registered first, NOT necessarily the one ptp4l disciplines -- `ethtool -T <iface>` names the right index. Empty disables the clock monitor honestly"}
   LIDAR_INSTANCES: {default: "1", note: "ue agent; N lidar instances in one process, dirs pub-0..pub-(N-1)"}
   RENDER_INSTANCES: {default: "0", note: "ue agent; M render instances. Instance j serves web_port+2j / grpc_port+2j when sink=rerun"}
@@ -212,12 +216,14 @@ admin:
   # per-zone, never global.
   concurrent_runs: "1 per zone"
   protocol_fixture: "services/admin/tests/vectors.json (asserted by all four implementations: the service, the Python, Rust and Node node clients)"
-  node_types: [client, edge, render, gnb, xapp, relay, sender, receiver]
+  # du and cu: one RAN collector beside each OCUDU component. Optional, a
+  # warning when absent, at most one of each per zone.
+  node_types: [client, edge, render, du, cu, xapp, relay, sender, receiver]
   # A run's params.profile picks the node types it recruits and its quorum
-  # (ADR-0015); gnb and xapp serve both.
+  # (ADR-0015); du, cu and xapp serve both.
   profiles:
-    robotics: {default: true, quorum: [client, edge], also: [render, gnb, xapp]}
-    media:    {quorum: [relay, sender, receiver], also: [gnb, xapp]}
+    robotics: {default: true, quorum: [client, edge], also: [render, du, cu, xapp]}
+    media:    {quorum: [relay, sender, receiver], also: [du, cu, xapp]}
 
 # --- logging service contract ----------------------------------------------
 logging_service:
@@ -242,23 +248,24 @@ ran:
     USRP driven by srsRAN over UHD. This is NOT a 7.2 fronthaul O-RU — do
     not describe an eCPRI/Open Fronthaul interface unless the lab actually
     deploys a separate radio unit.
-  metrics_source: "srsRAN JSON metrics export, over UDP (<= 24.x) or the remote_control WebSocket (25.04+); ran-collector reads either, GNB_METRICS_SOURCE=udp|ws|auto"
-  metrics_config: "gnb.yml → metrics.addr / metrics.port (UDP) or metrics.enable_json + remote_control.{enabled,bind_addr,port} (WebSocket)"
+  metrics_source: "the JSON metrics export of OCUDU's DU and CU, each over its own remote_control WebSocket (srsRAN 25.04+; UDP in <= 24.x); one RAN collector beside each reads it, RAN_METRICS_SOURCE=udp|ws|auto"
+  metrics_config: "deploy/lab/ocudu/{du,cu}.mec-cast.yml → metrics.enable_json + metrics.layers + remote_control.{enabled,bind_addr,port} (WebSocket); metrics.addr / metrics.port for UDP"
   metrics_caveat: >-
-    That config path is the gNB app's. If the lab splits O-CU and O-DU into
-    separately deployed processes, the metrics section moves with the DU
-    config and ran-collector's target changes with it.
+    The DU serves its scheduler, MAC and RLC metrics, the CU its PDCP and
+    control-plane ones, each on its own remote_control, read by its own
+    collector (lab roles du and cu). A testbed running OCUDU's single `gnb`
+    binary serves both on one socket, read by one du collector.
   kpis: [MCS, "PRB utilisation", "HARQ retx", BSR, CQI, "per-UE throughput"]
   successor: "OCUDU (gitlab.com/ocudu/ocudu, BSD-3) replaced srsRAN Project, archived 2026-06-01; same config keys for the tap and E2. Verified end to end on an OCUDU 26.10-line build (docs/guides/local-5g-ocudu.md)"
   e2_kpm_defaults: "report style 2, E2 UE id 0; metrics DRB.UEThpDl, DRB.UEThpUl, DRB.RlcSduTransmittedVolumeDL, DRB.RlcSduTransmittedVolumeUL, DRB.RlcPacketDropRateDl. OCUDU 26.10 does not serve DRB.PacketSuccessRateUlgNBUu, and one unsupported metric refuses the whole subscription"
-  e2_rc_slice: "oran-sc-ric's PRB-quota control names PLMN 00101 / SST 1 / SD 1 (hard-coded); OCUDU matches it exactly against zone_cfg.slicing, so SD 1 is required on the gNB, the core and the subscriber"
+  e2_rc_slice: "oran-sc-ric's PRB-quota control names PLMN 00101 / SST 1 / SD 1 (hard-coded); OCUDU matches it exactly against cell_cfg.slicing, so SD 1 is required on the DU (cell_cfg.slicing), the CU (cu_cp.amf slice support), the core and the subscriber"
 
 # --- deployment -------------------------------------------------------------
 deployment:
-  lab_roles: [infra, edge, gnb, ue]
-  lab_start_order: "infra -> edge -> gnb -> ue"
+  lab_roles: [infra, edge, cu, du, ue, relay]
+  lab_start_order: "infra -> edge -> cu -> du -> ue"
   local_services: [postgres, logging, zenoh-router, lidar-client, netem, edge]
-  images: {ros: mec-cast-ros, ran: mec-cast-ran, xapp: mec-cast-xapp, gnb_sim: mec-cast-gnb-sim}
+  images: {ros: mec-cast-ros, ran: mec-cast-ran, xapp: mec-cast-xapp, ran_sim: mec-cast-ran-sim}
   compose_local: "-f deploy/compose/logging.yml -f deploy/compose/local.yml"
   # Compose names the project after the directory holding the compose file, so
   # container names differ between the two topologies: `compose-postgres-1`

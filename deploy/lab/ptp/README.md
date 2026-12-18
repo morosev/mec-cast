@@ -7,7 +7,7 @@ These units discipline `CLOCK_REALTIME` on each host from a PTP grandmaster.
 srsRAN + Open5GS do not implement 5G-TSN (DS-TT/NW-TT), so the 5G path
 cannot carry time sync — see [ADR-0003](../../../docs/architecture/adr/0003-ptp-on-management-lan.md).
 
-## Install (on every measuring host: UE, edge, gNB)
+## Install (on every measuring host: UE, edge, DU, CU)
 
 ```bash
 sudo apt install linuxptp

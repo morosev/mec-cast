@@ -1,5 +1,5 @@
-%% mec-cast — lab deployment, four roles on four hosts (deck slide 3)
-%% Deploy order: infra -> edge -> gnb -> ue
+%% mec-cast — lab deployment, five roles; du and cu may share a host (deck slide 3)
+%% Deploy order: infra -> edge -> cu -> du -> ue
 %% Edit this file, then: bash docs/diagrams/render.sh
 %%{init: {"theme":"base","themeVariables":{
   "background":"#FFFFFF","primaryColor":"#F1F2F3","primaryTextColor":"#1A1A1A",
@@ -11,27 +11,34 @@ flowchart LR
   classDef svc fill:#FFFFFF,stroke:#5A6167,stroke-width:1px,color:#1A1A1A
   classDef sync fill:#2B3136,stroke:#2B3136,color:#FFFFFF
 
-  subgraph UEH["Host 1 — role: ue"]
+  subgraph UEH["UE host — role: ue"]
     direction TB
     LC["ue-agent<br/>N lidar + M render<br/>network_mode: host<br/>needs EDGE_HOST,<br/>INFRA_HOST, MIDDLEWARE"]
     PTPU["/dev/ptp0"]
   end
 
-  subgraph GNBH["Host 2 — role: gnb"]
+  subgraph DUH["DU host — role: du"]
     direction TB
-    SRS["srsRAN — O-CU / O-DU<br/>gnb.yml: enable_json + remote_control (25.x)<br/>or metrics addr + port (24.x)"]
-    RC["ran-collector<br/>WS :8001 or UDP :55555"]
-    SRS -->|"JSON metrics"| RC
+    ODU["OCUDU DU (odu), native<br/>du.mec-cast.yml: enable_json<br/>+ remote_control :8001"]
+    DC["du-collector<br/>WS :8001"]
+    ODU -->|"JSON metrics"| DC
   end
 
-  subgraph EDGEH["Host 3 — role: edge"]
+  subgraph CUH["CU host — role: cu (may be the DU host)"]
+    direction TB
+    OCU["OCUDU CU (ocu), native<br/>cu.mec-cast.yml: enable_json<br/>+ remote_control :8011"]
+    CC["cu-collector<br/>WS :8011"]
+    OCU -->|"JSON metrics"| CC
+  end
+
+  subgraph EDGEH["Edge host — role: edge"]
     direction TB
     ZR["zenoh-router or dds-discovery<br/>Zenoh tcp/:7448 · quic/:7449<br/>Fast DDS :11811 udp or tcp"]
     ED["edge<br/>ingest + processing"]
     ZR --> ED
   end
 
-  subgraph INFRAH["Host 4 — role: infra"]
+  subgraph INFRAH["Infra host — role: infra"]
     direction TB
     ADM["mec-cast-admin<br/>:8099 control plane"]
     LOGS["logging service<br/>:8000, auto-migrate"]
@@ -40,28 +47,33 @@ flowchart LR
     LOGS --> PG
   end
 
-  LC -->|"5G user plane: UE → O-DU/O-CU → UPF → N6 → edge host"| ZR
+  LC -->|"5G user plane: UE → DU → CU → UPF → N6 → edge host"| ZR
+  ODU -->|"F1"| OCU
   LC -.->|"HTTP :8000 snapshots"| LOGS
   ED -.->|"HTTP :8000 snapshots"| LOGS
-  RC -.->|"HTTP :8000 snapshots"| LOGS
+  DC -.->|"HTTP :8000 snapshots"| LOGS
+  CC -.->|"HTTP :8000 snapshots"| LOGS
 
   LC -.->|"ws :8099 control"| ADM
   ED -.-> ADM
-  RC -.-> ADM
+  DC -.-> ADM
+  CC -.-> ADM
   RIC -.-> ADM
-  SRS -.->|"E2 · SCTP :36421"| RIC
+  ODU -.->|"E2 · SCTP :36421"| RIC
   RIC -.->|"HTTP :8000"| LOGS
 
   GM["PTP grandmaster — management / backhaul LAN"]
   GM -->|"PTP → PHC → clock"| UEH
-  GM -->|"PTP → PHC → clock"| GNBH
+  GM -->|"PTP → PHC → clock"| DUH
+  GM -->|"PTP → PHC → clock"| CUH
   GM -->|"PTP → PHC → clock"| EDGEH
 
   RUNS["runs/&lt;RUN_ID&gt;/ on each host<br/>per-frame CSV stays local"]
   LC -.-> RUNS
   ED -.-> RUNS
-  RC -.-> RUNS
+  DC -.-> RUNS
+  CC -.-> RUNS
 
-  class UEH,GNBH,EDGEH,INFRAH host
-  class LC,SRS,RC,ZR,ED,ADM,LOGS,PG,RIC,PTPU,RUNS svc
+  class UEH,DUH,CUH,EDGEH,INFRAH host
+  class LC,ODU,DC,OCU,CC,ZR,ED,ADM,LOGS,PG,RIC,PTPU,RUNS svc
   class GM sync

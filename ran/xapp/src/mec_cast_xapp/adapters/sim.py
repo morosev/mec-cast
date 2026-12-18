@@ -1,4 +1,4 @@
-"""E2Port against gnb-sim's E2 feed (ran/sim/gnb_sim.py, SIM_E2_BIND).
+"""E2Port against ran-sim's E2 feed (ran/sim/ran_sim.py, SIM_E2_BIND).
 
 For testing without a radio or a RIC. The feed speaks the JSON E2 feed
 protocol (adapters/jsonfeed.py) and its indications are already in the decoded
@@ -7,7 +7,7 @@ capabilities, the normaliser, the recorder, the admin — runs exactly the code
 it runs in the lab.
 
 One WebSocket, one reader thread. The connection is re-established on demand:
-gnb-sim may start after the xApp, and may restart under it.
+ran-sim may start after the xApp, and may restart under it.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ class SimPort(JsonFeedPort):
             self._ws = self._cm.__enter__()
             self._reader = threading.Thread(target=self._read, args=(self._ws,), daemon=True)
             self._reader.start()
-            # Resubscribe after a reconnect: a restarted gnb-sim forgets.
+            # Resubscribe after a reconnect: a restarted ran-sim forgets.
             for sid, req in self._sub_requests.items():
                 self._ws.send(json.dumps(dict(req, op="subscribe", id=sid)))
             return self._ws

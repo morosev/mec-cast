@@ -87,10 +87,12 @@ flowchart LR
     LIDAR --> ROSC
   end
 
-  subgraph NET["5G network — lab"]
-    GNB["srsRAN — O-CU / O-DU<br/>MAC scheduler in the DU · USRP radio"]
+  subgraph NET["5G network — lab, OCUDU"]
+    DU["DU (odu)<br/>MAC scheduler · USRP radio"]
+    CU["CU (ocu)<br/>PDCP · RRC"]
     CORE["Open5GS core<br/>UPF / N6"]
-    GNB --> CORE
+    DU -->|"F1"| CU
+    CU -->|"N3"| CORE
   end
 
   subgraph EDGE["MEC edge server"]
@@ -102,18 +104,19 @@ flowchart LR
   ADMIN["mec-cast-admin<br/>run control plane · WebSocket"]
 
   subgraph RANS["RAN sources — one data model"]
-    RANC["ran-collector — JSON tap<br/>O-DU scheduler KPIs"]
+    RANC["du-collector, cu-collector — JSON taps<br/>DU scheduler · CU PDCP KPIs"]
     XAPP["E2 xApp on the near-RT RIC<br/>KPM monitoring · run-scoped RC"]
   end
   SPINE["mec-cast-telemetry — shared spine<br/>64-byte TimingEnvelope · DelayStats · clocks + PTP · lock-free recorder"]
   CSV["Per-frame CSV<br/>runs/&lt;RUN_ID&gt;/"]
   LOG["Logging service + PostgreSQL<br/>2 s aggregated snapshots"]
 
-  ROSC -->|"Uu — PointCloud2, raw or G-PCC coded"| GNB
+  ROSC -->|"Uu — PointCloud2, raw or G-PCC coded"| DU
   CORE -->|"UPF / N6"| ZR
   EN -.->|"mec_cast/result — voxel cloud, opt-in, raw or G-PCC"| RENDER
-  GNB -.->|"JSON · UDP / WS"| RANC
-  GNB <-.->|"E2 · KPM, RC"| XAPP
+  DU -.->|"JSON · WS"| RANC
+  CU -.->|"JSON · WS"| RANC
+  DU <-.->|"E2 · KPM, RC"| XAPP
   XAPP -->|"ran-kpm/ · same data model"| CSV
 
   ROSC --- SPINE
@@ -135,7 +138,7 @@ flowchart LR
   PTP -.-> EDGE
   PTP -.-> RANC
 
-  class LIDAR,ROSC,RENDER,GNB,CORE,ZR,EN,RANC,XAPP,ADMIN comp
+  class LIDAR,ROSC,RENDER,DU,CU,CORE,ZR,EN,RANC,XAPP,ADMIN comp
   class SPINE spine
   class CSV,LOG store
   class PTP note
@@ -144,7 +147,7 @@ flowchart LR
 ## Lab deployment
 
 Source: [`lab-deployment.mmd`](lab-deployment.mmd). Deploy order:
-`infra → edge → gnb → ue`.
+`infra → edge → cu → du → ue`.
 
 ```mermaid
 flowchart LR
@@ -152,27 +155,34 @@ flowchart LR
   classDef svc fill:#FFFFFF,stroke:#5A6167,stroke-width:1px,color:#1A1A1A
   classDef sync fill:#2B3136,stroke:#2B3136,color:#FFFFFF
 
-  subgraph UEH["Host 1 — role: ue"]
+  subgraph UEH["UE host — role: ue"]
     direction TB
     LC["ue-agent<br/>N lidar + M render<br/>network_mode: host<br/>needs EDGE_HOST,<br/>INFRA_HOST, MIDDLEWARE"]
     PTPU["/dev/ptp0"]
   end
 
-  subgraph GNBH["Host 2 — role: gnb"]
+  subgraph DUH["DU host — role: du"]
     direction TB
-    SRS["srsRAN — O-CU / O-DU<br/>gnb.yml: enable_json + remote_control (25.x)<br/>or metrics addr + port (24.x)"]
-    RC["ran-collector<br/>WS :8001 or UDP :55555"]
-    SRS -->|"JSON metrics"| RC
+    ODU["OCUDU DU (odu), native<br/>du.mec-cast.yml: enable_json<br/>+ remote_control :8001"]
+    DC["du-collector<br/>WS :8001"]
+    ODU -->|"JSON metrics"| DC
   end
 
-  subgraph EDGEH["Host 3 — role: edge"]
+  subgraph CUH["CU host — role: cu (may be the DU host)"]
+    direction TB
+    OCU["OCUDU CU (ocu), native<br/>cu.mec-cast.yml: enable_json<br/>+ remote_control :8011"]
+    CC["cu-collector<br/>WS :8011"]
+    OCU -->|"JSON metrics"| CC
+  end
+
+  subgraph EDGEH["Edge host — role: edge"]
     direction TB
     ZR["zenoh-router or dds-discovery<br/>Zenoh tcp/:7448 · quic/:7449<br/>Fast DDS :11811 udp or tcp"]
     ED["edge<br/>ingest + processing"]
     ZR --> ED
   end
 
-  subgraph INFRAH["Host 4 — role: infra"]
+  subgraph INFRAH["Infra host — role: infra"]
     direction TB
     ADM["mec-cast-admin<br/>:8099 control plane"]
     LOGS["logging service<br/>:8000, auto-migrate"]
@@ -181,30 +191,35 @@ flowchart LR
     LOGS --> PG
   end
 
-  LC -->|"5G user plane: UE → O-DU/O-CU → UPF → N6 → edge host"| ZR
+  LC -->|"5G user plane: UE → DU → CU → UPF → N6 → edge host"| ZR
+  ODU -->|"F1"| OCU
   LC -.->|"HTTP :8000 snapshots"| LOGS
   ED -.->|"HTTP :8000 snapshots"| LOGS
-  RC -.->|"HTTP :8000 snapshots"| LOGS
+  DC -.->|"HTTP :8000 snapshots"| LOGS
+  CC -.->|"HTTP :8000 snapshots"| LOGS
 
   LC -.->|"ws :8099 control"| ADM
   ED -.-> ADM
-  RC -.-> ADM
+  DC -.-> ADM
+  CC -.-> ADM
   RIC -.-> ADM
-  SRS -.->|"E2 · SCTP :36421"| RIC
+  ODU -.->|"E2 · SCTP :36421"| RIC
   RIC -.->|"HTTP :8000"| LOGS
 
   GM["PTP grandmaster — management / backhaul LAN"]
   GM -->|"PTP → PHC → clock"| UEH
-  GM -->|"PTP → PHC → clock"| GNBH
+  GM -->|"PTP → PHC → clock"| DUH
+  GM -->|"PTP → PHC → clock"| CUH
   GM -->|"PTP → PHC → clock"| EDGEH
 
   RUNS["runs/&lt;RUN_ID&gt;/ on each host<br/>per-frame CSV stays local"]
   LC -.-> RUNS
   ED -.-> RUNS
-  RC -.-> RUNS
+  DC -.-> RUNS
+  CC -.-> RUNS
 
-  class UEH,GNBH,EDGEH,INFRAH host
-  class LC,SRS,RC,ZR,ED,ADM,LOGS,PG,RIC,PTPU,RUNS svc
+  class UEH,DUH,CUH,EDGEH,INFRAH host
+  class LC,ODU,DC,OCU,CC,ZR,ED,ADM,LOGS,PG,RIC,PTPU,RUNS svc
   class GM sync
 ```
 
@@ -213,7 +228,7 @@ flowchart LR
 Source: [`mec-cast-nodes.mmd`](mec-cast-nodes.mmd) — keep the two copies
 identical when editing.
 
-The target of the multi-zone migration: two zones of `UE → gNB → Edge`, the
+The target of the multi-zone migration: two zones of `UE → DU/CU → Edge`, the
 edges peered, one shared infra. Three planes — **data** (red), **peering**
 (black, the Zenoh router↔router session; transport plumbing, not application
 control), **control** (dashed, the admin WebSocket). `zone-a` keeps lidar and
@@ -225,21 +240,21 @@ stamps come off one host's clock — `ue-b2` is the case the
 ```mermaid
 flowchart TB
   classDef ue    fill:#EEF3F8,stroke:#4A6B8A,stroke-width:1px,color:#1A1A1A
-  classDef gnb   fill:#F6F1E8,stroke:#8A7A4A,stroke-width:1px,color:#1A1A1A
+  classDef ran   fill:#F6F1E8,stroke:#8A7A4A,stroke-width:1px,color:#1A1A1A
   classDef edge  fill:#EAF2EC,stroke:#4A7A5A,stroke-width:1px,color:#1A1A1A
   classDef infra fill:#F2F2F4,stroke:#6A6A72,stroke-width:1px,color:#1A1A1A
 
   subgraph ZONE_A["zone-a"]
     direction LR
     UEA["ue-a1<br/>mec-cast-lidar ×2<br/>mec-cast-render ×1"]
-    GA["gnb-a<br/>mec-cast-ran"]
+    GA["ran-a<br/>DU + CU<br/>mec-cast-ran ×2"]
     EA["edge-a<br/>mec-cast-zenoh-router<br/>mec-cast-edge"]
   end
 
   subgraph ZONE_B["zone-b"]
     direction LR
     UEB1["ue-b1<br/>mec-cast-lidar ×2"]
-    GB["gnb-b<br/>mec-cast-ran"]
+    GB["ran-b<br/>DU + CU<br/>mec-cast-ran ×2"]
     EB["edge-b<br/>mec-cast-zenoh-router<br/>mec-cast-edge"]
     UEB2["ue-b2<br/>mec-cast-render ×1"]
   end
@@ -263,7 +278,7 @@ flowchart TB
   UEB2 -.- INF
 
   class UEA,UEB1,UEB2 ue
-  class GA,GB gnb
+  class GA,GB ran
   class EA,EB edge
   class INF infra
 

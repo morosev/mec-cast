@@ -49,11 +49,11 @@ fn rtp_packet() -> Vec<u8> {
 fn n3_packet() -> Vec<u8> {
     let g = gtpu(1, &[(0x85, &[0x10, 0x09])], &rtp_packet());
     ipv4(
-        GNB_N3,
+        CU_N3,
         UPF_N3,
         17,
         0x0101,
-        &udp(2152, 2152, &GNB_N3, &UPF_N3, &g),
+        &udp(2152, 2152, &CU_N3, &UPF_N3, &g),
     )
 }
 

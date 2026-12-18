@@ -1,9 +1,9 @@
 """Host-side e2e: a run-scoped RAN policy, end to end, under the admin.
 
-    admin --run.start{ran_policy}--> xapp --E2 (sim)--> gnb-sim
+    admin --run.start{ran_policy}--> xapp --E2 (sim)--> ran-sim
                                       |                    | caps UE 0
                                       v                    v
-                               ran-kpm/{kpi,control}.csv   ran/kpi.csv (JSON tap)
+                               ran-kpm/{kpi,control}.csv   ran-du/kpi.csv (JSON tap)
 
 Everything the lab runs except the radio and the RIC: the LiDAR pipeline,
 the collector, the xApp with the `sim` adapter, the admin. The run carries
@@ -90,8 +90,8 @@ def controlled_run():
         # Nodes started before the admin retry every 30 s: wait for all four.
         wait_until(
             lambda: {n["node_type"] for n in api("/api/v1/state")["nodes"] if n["online"]}
-            >= {"client", "edge", "gnb", "xapp"},
-            120, "client, edge, gnb and xapp online",
+            >= {"client", "edge", "du", "xapp"},
+            120, "client, edge, du and xapp online",
         )
         policy = {"ue": 0, "max_prb_ratio": CAP, "schedule": [{"t_s": STEP_S, "max_prb_ratio": 100}]}
         run = api("/api/v1/runs", "POST", {"label": "e2e-ran-control",
@@ -104,7 +104,7 @@ def controlled_run():
         time.sleep(RUN_S - STEP_S / 2)
         api(f"/api/v1/runs/{rid}/stop", "POST")
         time.sleep(8)  # the revert's ack, the recorders' flush
-        logs = compose(["logs", "xapp", "gnb-sim"], env, check=False).stdout
+        logs = compose(["logs", "xapp", "ran-sim"], env, check=False).stdout
         yield rid, mid_findings, mid_xapp, logs
     finally:
         compose(["down", "--remove-orphans"], env, check=False)
@@ -150,9 +150,9 @@ def test_the_cap_shows_in_the_kpm_source(controlled_run):
 
 def test_the_cap_shows_in_the_json_tap_too(controlled_run):
     """The effect seen by the OTHER source: the cause in control.csv, the
-    effect in ran/kpi.csv, on one clock."""
+    effect in ran-du/kpi.csv, on one clock."""
     rid, *_ = controlled_run
-    ratio = _capped_ratio(rid, REPO / "runs" / rid / "ran" / "kpi.csv", "17921")
+    ratio = _capped_ratio(rid, REPO / "runs" / rid / "ran-du" / "kpi.csv", "17921")
     assert abs(ratio - CAP / 100) < 0.06, ratio
 
 
@@ -161,7 +161,7 @@ def test_nothing_was_wrong_mid_run(controlled_run):
     assert xapp["params"]["policy_state"] == "applied", xapp["params"]
     assert xapp["params"]["e2_connected"] is True
     bad = findings & {"WF_POLICY_NOT_APPLIED", "WF_RAN_SOURCES_DISAGREE",
-                      "WF_KPM_SILENT", "WF_XAPP_NO_E2", "WF_GNB_SILENT"}
+                      "WF_KPM_SILENT", "WF_XAPP_NO_E2", "WF_DU_SILENT"}
     assert not bad, bad
 
 

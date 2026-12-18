@@ -242,23 +242,23 @@
 
   <!-- ============ O-RAN SITE ============ -->
   <div class="site" style="width:396px">
-    <div class="name">O-RAN · srsRAN</div>
+    <div class="name">O-RAN · OCUDU</div>
     <div class="stack">
       <div class="chip ran sm">
         <div class="t">Radio unit · USRP</div>
         <div class="s">driven over UHD ↓ to the DU</div>
       </div>
       <div class="chip ran">
-        <div class="t">O-DU — distributed unit</div>
+        <div class="t">DU — distributed unit</div>
         <div class="s">the scheduler decides when this UE may transmit</div>
         <div class="m">MAC · HARQ retx · PRB · MCS · CQI</div>
       </div>
       <div class="chip ran sm">
-        <div class="t">O-CU · RRC / PDCP</div>
+        <div class="t">CU · RRC / PDCP</div>
       </div>
       <div class="chip tap sm">
-        <div class="t">ran-collector · JSON tap</div>
-        <div class="s">scheduler KPIs — WS :8001 or UDP :55555</div>
+        <div class="t">du- and cu-collector · JSON taps</div>
+        <div class="s">DU scheduler, CU PDCP — WS :8001 and :8011</div>
       </div>
       <div class="chip tap sm">
         <div class="t">E2 xApp · near-RT RIC</div>
@@ -373,7 +373,7 @@
     <div class="it"><b>PTP · one grandmaster</b>every measuring host on the SAME root, management LAN — srsRAN and Open5GS carry no 5G-TSN</div>
     <div class="it"><b>TimingEnvelope · 64 B</b>capture_ns · send_ns · recv_ns · process_done_ns · seq · trace_id</div>
     <div class="it"><b>network = recv − send</b>e2e = done − capture · Welford + exact windowed percentiles</div>
-    <div class="it"><b>one RUN_ID</b>joins UE samples, O-DU KPIs and edge samples in a single query</div>
+    <div class="it"><b>one RUN_ID</b>joins UE samples, DU and CU KPIs and edge samples in a single query</div>
   </div>
 </div>
 

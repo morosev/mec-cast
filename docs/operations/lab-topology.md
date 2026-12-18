@@ -7,25 +7,26 @@
 | **infra** | Admin service (:8099) + logging service + PostgreSQL; optionally a near-RT RIC — oran-sc-ric or FlexRIC, one at a time — and the E2 xApp (ADR-0010, ADR-0012) | `bash deploy/lab/deploy.sh infra user@host`; the RIC by hand: `bash deploy/lab/ric/oran-sc-ric.sh up` then `oran-sc-ric.sh xapp`, or the same with `flexric.sh` |
 | **edge** | Zenoh router + ROS2 ingest node | `bash deploy/lab/deploy.sh edge user@host` |
 | **ue** | LiDAR + ROS2 client node, behind the 5G modem | `bash deploy/lab/deploy.sh ue user@host` |
-| **gnb** | srsRAN metrics collector (beside the O-DU) | `bash deploy/lab/deploy.sh gnb user@host` |
+| **du** | RAN metrics collector beside OCUDU's DU (`odu`), which drives the USRP | `bash deploy/lab/deploy.sh du user@host` |
+| **cu** | RAN metrics collector beside OCUDU's CU (`ocu`); may share the DU's host | `bash deploy/lab/deploy.sh cu user@host` |
 | **relay** | The media profile's relay (`edge/media-relay`), usually on the edge host; its sender and receiver are the WebRTC client on UEs, run by hand ([ADR-0015](../architecture/adr/0015-media-profile-relay.md)) | `RELAY_PUBLIC_IP=<N6 addr> bash deploy/lab/deploy.sh relay user@host` |
 
 Deploy **infra first** — every other role POSTs snapshots to it and will
 buffer-then-drop while it is unreachable.
 
 ```
-   UE host                5G lab                    Edge host        Infra host
-┌────────────┐                                   ┌────────────┐   ┌────────────┐
-│ LiDAR      │   Uu    ┌────────┐  ┌─────────┐   │ zenoh      │   │ logging    │
-│ ros2 client├─modem───┤ srsRAN ├──┤ Open5GS ├───┤ router     │   │ service    │
-│            │  USRP   │ gNB    │  │ core    │UPF│ edge node  ├──►│ postgres   │
-│            │         │        │  │         │   │            │   │ admin :8099│
-└─────┬──────┘         └───┬────┘  └─────────┘   └─────┬──────┘   └─────▲──────┘
-      │                    │ metrics UDP               │                │
-      │                    ▼                           │                │
-      │              gNB host: ran-collector ──────────┼────────────────┘
-      │                                                │
-      └────── PTP grandmaster, management LAN ─────────┘
+   UE host                         5G lab (OCUDU)                  Edge host        Infra host
+┌────────────┐                                                   ┌────────────┐   ┌────────────┐
+│ LiDAR      │   Uu    ┌────────┐ F1 ┌────────┐ N3 ┌─────────┐   │ zenoh      │   │ logging    │
+│ ros2 client├─modem───┤ DU     ├────┤ CU     ├────┤ Open5GS ├───┤ router     │   │ service    │
+│            │  USRP   │ odu    │    │ ocu    │    │ core    │UPF│ edge node  ├──►│ postgres   │
+│            │         │        │    │        │    │         │   │            │   │ admin :8099│
+└─────┬──────┘         └───┬────┘    └───┬────┘    └─────────┘   └─────┬──────┘   └─────▲──────┘
+      │                    │ metrics     │ metrics                     │                │
+      │                    ▼             ▼                             │                │
+      │              du-collector  cu-collector ───────────────────────┼────────────────┘
+      │               (DU host)     (CU host)                          │
+      └────── PTP grandmaster, management LAN ─────────────────────────┘
               (every measuring host on the SAME grandmaster)
 ```
 
@@ -147,7 +148,7 @@ containers.
   client-ran-4-0 runs on 'dds/udp', while edge-mec-0 runs on 'zenoh/tcp'.
   ```
 
-The gNB collector and the xApp have no ROS session and are not compared.
+The DU and CU collectors and the xApp have no ROS session and are not compared.
 
 ## How publish/subscribe reaches the edge (Zenoh)
 
@@ -225,7 +226,7 @@ sudo timeout 45 tcpdump -ni any 'port 11811 or portrange 7400-7500' -c 20
 
 ```bash
 export INFRA_HOST=10.0.0.10       # infra host: logging :8000 AND admin :8099
-export EDGE_HOST=10.0.0.20        # edge host (UE and gNB roles)
+export EDGE_HOST=10.0.0.20        # edge host (UE role)
 export MIDDLEWARE=zenoh            # or dds -- the same on every host (ADR-0013)
 export MIDDLEWARE_LINK=tcp         # zenoh: tcp | quic; dds: udp | tcp
 export DDS_INTERFACES=...          # dds only, per host: the UE's 5G interface, the edge's N6 address
@@ -264,7 +265,7 @@ since the default is a live address. The procedure is in
 ## Deployment mechanism
 
 `deploy/lab/deploy.sh` rsyncs the repo (excluding `third_party/`, `runs/`,
-`target/`), builds there, and runs the role's compose file. For four hosts
+`target/`), builds there, and runs the role's compose file. For a few hosts
 this beats a configuration-management system: it stays debuggable at 2am in
 the lab, which is when it will be used. If the host count grows past a
 handful, revisit.
@@ -284,11 +285,11 @@ their symptoms in
 Also in [deploy-manual.md](deploy-manual.md#pre-campaign-checklist), which is
 where you will be when you need it:
 
-1. `bash deploy/lab/ptp/verify-ptp.sh` on UE, edge and gNB — all must pass.
+1. `bash deploy/lab/ptp/verify-ptp.sh` on UE, edge, DU and CU — all must pass.
 2. `curl -sf http://$INFRA_HOST:8000/health/ready`
-3. Confirm the gNB exports metrics where the collector reads them: up to
-   srsRAN 24.x, `gnb.yml` `metrics.addr/port` → the gNB host, port 55555; from
-   25.04, `metrics.enable_json` plus `remote_control` (port 8001). The admin's
-   gNB node shows `source`, `metrics_transport` and `ws_last_error` in its status.
-4. One short smoke run; confirm `runs/<id>/{pub-0,edge-0,ran}/samples.csv` all
+3. Confirm the DU and the CU export metrics where their collectors read them:
+   `metrics.enable_json` plus `remote_control`, port 8001 on the DU and 8011
+   on the CU (`deploy/lab/ocudu/`). The admin's `du` and `cu` nodes show
+   `source`, `metrics_transport` and `ws_last_error` in their status.
+4. One short smoke run; confirm `runs/<id>/{pub-0,edge-0,ran-du,ran-cu}/samples.csv` all
    appear and `context.ptp.reliable` is `true` in the snapshots.

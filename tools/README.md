@@ -21,7 +21,7 @@ its cell.
 - **Which UE:** `--ue` takes an RNTI, `e2:<id>`, or a client node_id, which is
   resolved through the run's `run.json` `ue_map`. Without `--ue`, it uses the
   only UE, or the uplink-heavy one (the LiDAR).
-- **The summary's r** is descriptive. On `gnb-sim`, whose RAN model has no
+- **The summary's r** is descriptive. On `ran-sim`, whose RAN model has no
   coupling to the network at all, r(cqi, network) still came out -0.69 over
   45 s. Compare runs; do not read one. Tested in `ran/py/tests`.
 

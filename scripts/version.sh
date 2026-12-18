@@ -91,7 +91,7 @@ echo
 # leaving infra (the only file with no required variables) to match every host.
 # Probing with placeholders parses the file; nothing is started by it.
 ROLES=""
-for r in ue edge gnb infra; do
+for r in ue edge du cu infra; do
   f="deploy/lab/compose.$r.yml"
   [ -f "$f" ] || continue
   own=$(EDGE_HOST=probe INFRA_HOST=probe \
@@ -126,7 +126,7 @@ say "role" "$ROLE"
 echo
 mapfile -t RUNNING < <(
   docker ps --format '{{.Names}}\t{{.Image}}' 2>/dev/null \
-    | grep -E 'mec-cast|zenoh|lidar|edge|ran-collector|logging|postgres|admin' || true
+    | grep -E 'mec-cast|zenoh|lidar|edge|du-collector|cu-collector|logging|postgres|admin' || true
 )
 
 if [ ${#RUNNING[@]} -eq 0 ]; then

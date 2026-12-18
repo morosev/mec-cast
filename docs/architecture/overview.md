@@ -27,15 +27,15 @@ Two workload profiles share one telemetry spine:
  ROBOT / UE                       5G RAN + CORE (lab)             EDGE (MEC server)
 ┌─────────────────────┐                                         ┌──────────────────────────┐
 │ LiDAR → ROS2 node   │   Uu    ┌────────┐   ┌─────────┐        │ edge node (Zenoh or DDS) │
-│  capture_ns stamp   ├─5G modem┤ srsRAN ├───┤ Open5GS ├─UPF/N6─┤  recv_ns stamp           │
-│  G-PCC encode (opt) │ (USRP)  │O-DU/CU │   │  core   │        │  process → done_ns stamp │
+│  capture_ns stamp   ├─5G modem┤ OCUDU  ├───┤ Open5GS ├─UPF/N6─┤  recv_ns stamp           │
+│  G-PCC encode (opt) │ (USRP)  │ DU, CU │   │  core   │        │  process → done_ns stamp │
 │  send_ns stamp      │         └───┬────┘   └─────────┘        │  ├─► runs/<id>/samples.csv
-│  ROS2 publish       │             │ metrics UDP/JSON          │  └─► snapshots → logging │
+│  ROS2 publish       │             │ metrics, DU + CU          │  └─► snapshots → logging │
 │                     │                                         │                          │
 │  render node        │◄─── mec_cast/result (ADR-0009) ─────────┤  publish_result          │
 │  process_done_ns    │     round trip: ONE clock, no PTP       │  → voxel cloud back down │
 └─────────┬───────────┘             ▼                           └────────────┬─────────────┘
-          │                  ran-collector ──────────────────────────────────┤
+          │                  du/cu-collectors ───────────────────────────────┤
           │                                                                  ▼
           │        PTP, management/backhaul LAN — NOT the 5G user      logging service
           └──────  plane. Every host on the SAME grandmaster           (FastAPI+Postgres)
@@ -59,11 +59,11 @@ ros2/             Single colcon workspace (see exception below)
   src/mec_cast_render/        draws the edge's result — runs on the UE
   src/mec_cast_admin_client/  control-plane WebSocket client — all nodes
 telemetry/        Shared Rust crate + PyO3 bindings — the spine
-ran/collector/    O-DU MAC scheduler metrics tap (srsRAN JSON, UDP or WebSocket)
+ran/collector/    the DU and CU metrics tap (OCUDU JSON, WebSocket or UDP)
 ran/xapp/         E2 xApp: KPM monitoring + RC control (ADR-0010, ADR-0011)
 ran/py/           the RAN data model: normalisers shared by the xApp and tools
 ran/schema/       metric catalogue + the vectors both normalisers test against
-ran/sim/          gnb-sim: srsRAN's metrics and an E2 feed, without srsRAN
+ran/sim/          ran-sim: a DU's metrics and an E2 feed, without a RAN
 services/logging/ Logging service (submodule)
 services/admin/   Admin service: run orchestration (in-repo)
 third_party/      Vendored forks, excluded from workspace + build contexts
@@ -122,7 +122,7 @@ Derived metrics per sample: `network = recv − send`,
 |---|---|---|
 | Per-frame samples | `runs/<run_id>/<site>/samples.csv` | firehose; analyzed with pandas; Parquet later |
 | 2 s aggregated snapshots | logging service (`service=mec-cast-{pub,edge,ran}`) | queryable in Postgres (`context` JSONB) |
-| RAN KPIs | `runs/<run_id>/ran/` (JSON tap) and `ran-kpm/` (E2 xApp): `kpi.csv` normalised, raw reports beside it | joined to per-frame latency by time (`tools/ran_join.py`) |
+| RAN KPIs | `runs/<run_id>/ran-du/` and `ran-cu/` (JSON taps) and `ran-kpm/` (E2 xApp): `kpi.csv` normalised, raw reports beside it | joined to per-frame latency by time (`tools/ran_join.py`) |
 | RAN KPIs, live | logging service (`service=mec-cast-ran` / `mec-cast-ran-kpm`, `context.kpi` raw + `context.norm`) | joined to app latency by `trace_id` |
 | RAN control | `ran-kpm/control.csv` + logging `context.control` | every action and its outcome, on the measurement clock (ADR-0011) |
 
@@ -140,8 +140,8 @@ Data flows UE → edge and everything reports to the logging service. Run
               │  run table · state machine · workflow diagnostics    │
               └───▲──────────────────▲───────────────────────▲───────┘
                   │ ws               │ ws                    │ ws
-            lidar-client          edge node            ran-collector
-               (UE)               (edge)                  (gNB)
+            lidar-client          edge node          du/cu-collectors
+               (UE)               (edge)                 (DU, CU)
 ```
 
 Nodes subscribe on startup and retry every 30 s, so start order does not
@@ -180,23 +180,24 @@ fronthaul O-RU.
 - **Phase RAN-1 (implemented):** `ran/collector` reads srsRAN's JSON
   metrics over either transport srsRAN has used — the UDP push of
   `metrics: {addr, port}` (≤ 24.x) or the `remote_control` WebSocket
-  (25.04+) — chosen by `GNB_METRICS_SOURCE=udp|ws|auto`. It stamps arrivals,
-  keeps the gNB's own timestamp, and forwards KPI objects leniently (schema
-  drift-proof) to the logging service. Replayable offline from
-  `ran/collector/testdata/`, and runnable locally against `gnb-sim`
-  (`make up-ran`). If the lab ever splits O-CU and O-DU into separate
-  processes, that config moves with the DU and the collector's target with it.
+  (25.04+, and OCUDU) — chosen by `RAN_METRICS_SOURCE=udp|ws|auto`. It stamps
+  arrivals, keeps the report's own timestamp, and forwards KPI objects
+  leniently (schema drift-proof) to the logging service. One runs beside each
+  of OCUDU's DU and CU (`RAN_NODE=du|cu`), each with its own run folder.
+  Replayable offline from `ran/collector/testdata/`, and runnable locally
+  against `ran-sim` (`make up-ran`).
 - **One RAN data model ([ran/schema](../../ran/schema/metrics.md)):** both
   sources normalise into the same rows — canonical metric names and units,
   `source,gnb_ts_ns,recv_ns,cell,ue,metric,value,unit` — in
-  `runs/<run_id>/ran/kpi.csv` and `runs/<run_id>/ran-kpm/kpi.csv`, with the raw
+  `runs/<run_id>/ran-du/kpi.csv` (`ran-cu/` for the CU) and
+  `runs/<run_id>/ran-kpm/kpi.csv`, with the raw
   reports kept beside them.
   A Rust and a Python normaliser are held together by `vectors.json`;
   `tools/ran_join.py` joins either source to the per-frame latency.
 - **Phase RAN-2 (implemented, not yet lab-verified, [ADR-0010](adr/0010-two-ran-sources.md)):**
   an E2 xApp (`ran/xapp`) on the O-RAN SC near-RT RIC, *beside* the tap — a
   RIC-agnostic core of capabilities over an `E2Port`, with an `osc` adapter
-  inside the RIC's xApp runner and a `sim` adapter against `gnb-sim`. It
+  inside the RIC's xApp runner and a `sim` adapter against `ran-sim`. It
   reports E2SM-KPM as `service=mec-cast-ran-kpm`; the admin compares its UE
   throughput with the tap's (`WF_RAN_SOURCES_DISAGREE`).
 - **Phase RAN-3 (implemented, not yet lab-verified, [ADR-0011](adr/0011-run-scoped-ran-control.md)):**

@@ -135,7 +135,8 @@ function showError(message) {
 }
 
 // Node types with a ROS middleware session (protocol.MIDDLEWARE_NODE_TYPES).
-// A gNB's `transport` is its metrics feed, not a link, so the column skips it.
+// A DU or CU collector's `transport` is its metrics feed, not a link, so the
+// column skips it.
 const MIDDLEWARE_TYPES = new Set(['client', 'edge', 'render']);
 
 function middlewareOf(n) {
@@ -250,8 +251,8 @@ function roleChips(run, nodes, topology) {
   // a media run lacks no lidar client (ADR-0015).
   const roles = ((topology && topology.roles) || [
     { role: 'client', required: true }, { role: 'edge', required: true },
-    { role: 'gnb', required: false }, { role: 'render', required: false },
-    { role: 'xapp', required: false },
+    { role: 'du', required: false }, { role: 'cu', required: false },
+    { role: 'render', required: false }, { role: 'xapp', required: false },
   ]).filter((r) => !r.profile || r.profile === (run.profile || 'robotics'));
   const participants = Object.values(run.participants || {});
   const counts = {};

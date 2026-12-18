@@ -3,6 +3,17 @@
 - **Status:** Accepted
 - **Date:** 2026-10-09
 - **Supersedes:** [ADR-0005](0005-mac-metrics-tap-before-ric.md)
+- **Amended:** 2026-12-18 (one tap per RAN component)
+
+## Amendment, 2026-12-18 — one tap per RAN component
+
+The lab runs OCUDU's DU and CU as separate processes, and the JSON tap runs
+beside each. `RAN_NODE=du|cu` sets the node type and the run folder:
+`runs/<id>/ran-du/` and `ran-cu/`, which replace `ran/`. The variable below is
+now `RAN_METRICS_SOURCE` (with `RAN_METRICS_ADDR` and `RAN_METRICS_WS`), and
+`gnb-sim` is `ran-sim`. `WF_RAN_SOURCES_DISAGREE` compares the xApp with the
+DU's tap, which reports the UE throughput. The decision is unchanged: both
+sources stay, and both normalise into one data model.
 
 ## Context
 

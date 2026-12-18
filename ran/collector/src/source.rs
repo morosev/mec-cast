@@ -1,17 +1,18 @@
-//! Where srsRAN's JSON metrics come from.
+//! Where the DU's or CU's JSON metrics come from.
 //!
-//! srsRAN has exported the same JSON over two transports, depending on the
-//! release:
+//! srsRAN Project, and OCUDU after it, has exported the same JSON over two
+//! transports, depending on the release:
 //!
-//! * **UDP** — `metrics: {addr, port}` in gnb.yml pushes one datagram per
-//!   report. Releases up to 24.x.
+//! * **UDP** — `metrics: {addr, port}` in the app's config pushes one
+//!   datagram per report. srsRAN releases up to 24.x.
 //! * **WebSocket** — 25.04 dropped `addr/port`. With `metrics.enable_json`
-//!   and a `remote_control` block, the gNB serves a WebSocket; a client sends
-//!   `{"cmd":"metrics_subscribe"}` and receives every report as a text frame.
+//!   and a `remote_control` block, the DU or CU serves a WebSocket; a client
+//!   sends `{"cmd":"metrics_subscribe"}` and receives every report as a text
+//!   frame. OCUDU speaks only this.
 //!
-//! Which one a lab gNB speaks is a property of its build, so it is
-//! configuration, not code: `GNB_METRICS_SOURCE=udp|ws|auto`. `auto` listens
-//! on both and locks onto whichever delivers first, so a gNB that somehow
+//! Which one a build speaks is a property of the build, so it is
+//! configuration, not code: `RAN_METRICS_SOURCE=udp|ws|auto`. `auto` listens
+//! on both and locks onto whichever delivers first, so a process that somehow
 //! sends on both still produces exactly one row per report.
 //!
 //! Every source is polled with a short timeout and returns `Ok(None)` when
@@ -26,8 +27,12 @@ use serde_json::{json, Value};
 /// Default poll slice for a single source.
 pub const POLL: Duration = Duration::from_millis(200);
 
-/// srsRAN's documented `remote_control` port, on the gNB's own host.
+/// OCUDU's documented `remote_control` port, which the DU keeps.
 pub const DEFAULT_WS: &str = "127.0.0.1:8001";
+
+/// The CU's: off 8001 so a DU and a CU can share a host
+/// (deploy/lab/ocudu/cu.mec-cast.yml).
+pub const DEFAULT_CU_WS: &str = "127.0.0.1:8011";
 
 /// The transport a report actually arrived on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,7 +54,7 @@ impl Transport {
 pub trait MetricsSource: Send {
     /// Wait up to one poll slice for a report. `Ok(None)` means nothing
     /// arrived; errors are fatal to the collector (a socket that cannot be
-    /// read at all), never "the gNB is not there yet".
+    /// read at all), never "the DU or CU is not there yet".
     fn next(&mut self) -> std::io::Result<Option<Vec<u8>>>;
 
     /// The transport delivering reports, once known.
@@ -74,7 +79,7 @@ impl SourceKind {
             "udp" => Ok(SourceKind::Udp),
             "ws" | "websocket" => Ok(SourceKind::Ws),
             other => Err(format!(
-                "GNB_METRICS_SOURCE={other:?}: expected udp, ws or auto"
+                "RAN_METRICS_SOURCE={other:?}: expected udp, ws or auto"
             )),
         }
     }
@@ -107,7 +112,7 @@ pub fn open(kind: SourceKind, udp_bind: &str, ws: &str) -> std::io::Result<Box<d
             let _ = ws;
             Err(std::io::Error::new(
                 std::io::ErrorKind::Unsupported,
-                "GNB_METRICS_SOURCE=ws but this build has no `ws` feature",
+                "RAN_METRICS_SOURCE=ws but this build has no `ws` feature",
             ))
         }
         #[cfg(not(feature = "ws"))]
@@ -192,8 +197,8 @@ mod ws {
 
     use super::{MetricsSource, Transport};
 
-    /// How long to wait between connection attempts. The gNB is routinely
-    /// started after the collector, and restarted under it.
+    /// How long to wait between connection attempts. The DU or CU is
+    /// routinely started after the collector, and restarted under it.
     const RETRY: Duration = Duration::from_secs(2);
     /// A TCP connect to a host that is down otherwise blocks for the
     /// kernel's SYN timeout — over a minute, with the stop flag unobserved.
@@ -320,7 +325,7 @@ mod ws {
                 }
                 Ok(Message::Binary(raw)) => Ok(is_report(&raw).then_some(raw)),
                 Ok(Message::Close(_)) => {
-                    self.drop_socket("closed by the gNB".into());
+                    self.drop_socket("closed by the DU/CU".into());
                     Ok(None)
                 }
                 Ok(_) => Ok(None),
@@ -362,8 +367,8 @@ mod ws {
             let s = WsSource::new("10.0.0.5:8001", Duration::from_millis(10));
             assert_eq!(s.url, "ws://10.0.0.5:8001");
             assert_eq!(s.authority, "10.0.0.5:8001");
-            let s = WsSource::new("ws://gnb:8001/metrics", Duration::from_millis(10));
-            assert_eq!(s.authority, "gnb:8001");
+            let s = WsSource::new("ws://du:8001/metrics", Duration::from_millis(10));
+            assert_eq!(s.authority, "du:8001");
         }
 
         #[test]
@@ -385,7 +390,7 @@ const AUTO_POLL: Duration = Duration::from_millis(100);
 /// Listens on UDP **and** subscribes over WebSocket until one delivers, then
 /// keeps only that one.
 ///
-/// Locking matters: a gNB configured for both would otherwise be recorded
+/// Locking matters: a process configured for both would otherwise be recorded
 /// twice, and every rate and count downstream would double without anything
 /// looking wrong.
 #[cfg(feature = "ws")]

@@ -161,14 +161,14 @@ fn it_subscribes_on_startup_and_delivers_commands() {
     let url = start_stub(tx, vec![start]);
 
     let stop = Arc::new(AtomicBool::new(false));
-    let mut cfg = admin::AdminConfig::new(url, "gnb", "gnb01", 0);
+    let mut cfg = admin::AdminConfig::new(url, "du", "du01", 0);
     cfg.retry = Duration::from_millis(200);
     let (handle, commands) = admin::spawn(cfg, Arc::clone(&stop));
 
     // Subscribing on startup is the requirement; hello is how it does it.
     let hello = wait_for(&rx, "hello", Duration::from_secs(5));
-    assert_eq!(hello["node_id"], "gnb-gnb01-0");
-    assert_eq!(hello["payload"]["node_type"], "gnb");
+    assert_eq!(hello["node_id"], "du-du01-0");
+    assert_eq!(hello["payload"]["node_type"], "du");
     assert_eq!(hello["v"], admin::PROTOCOL_VERSION);
 
     let command = commands
@@ -196,7 +196,7 @@ fn it_answers_pings_and_says_goodbye() {
     let url = start_stub(tx, vec![ping]);
 
     let stop = Arc::new(AtomicBool::new(false));
-    let mut cfg = admin::AdminConfig::new(url, "gnb", "gnb01", 0);
+    let mut cfg = admin::AdminConfig::new(url, "du", "du01", 0);
     cfg.retry = Duration::from_millis(200);
     let (handle, _commands) = admin::spawn(cfg, Arc::clone(&stop));
 
@@ -216,13 +216,13 @@ fn an_unreachable_admin_is_retried_not_fatal() {
     // Nothing is listening on this port. The client must keep trying rather
     // than failing the collector, which has measurements to take regardless.
     let stop = Arc::new(AtomicBool::new(false));
-    let mut cfg = admin::AdminConfig::new("ws://127.0.0.1:1", "gnb", "gnb01", 0);
+    let mut cfg = admin::AdminConfig::new("ws://127.0.0.1:1", "du", "du01", 0);
     cfg.retry = Duration::from_millis(100);
     let (handle, _commands) = admin::spawn(cfg, Arc::clone(&stop));
 
     thread::sleep(Duration::from_millis(400));
     // Queueing while disconnected must not block or panic.
-    handle.status(serde_json::json!({"node_type": "gnb", "state": "idle"}));
+    handle.status(serde_json::json!({"node_type": "du", "state": "idle"}));
 
     stop.store(true, Ordering::SeqCst);
     let report = handle.shutdown();
@@ -268,9 +268,10 @@ fn command(name: &str, run_id: Option<&str>) -> String {
 }
 
 /// The admin names the runs, and one collector process records many of them.
-/// Each must land in its own `<runs>/<run_id>/ran/`. They used to share the
-/// directory fixed at startup from the environment's RUN_ID — empty in the lab
-/// compose — so every run appended to one `runs/ran/samples.csv`.
+/// Each must land in its own `<runs>/<run_id>/ran-<node>/`. They used to share
+/// the directory fixed at startup from the environment's RUN_ID — empty in the
+/// lab compose — so every run appended to one `runs/ran/samples.csv`. A CU
+/// collector here, so the CU's own leaf is covered too.
 #[test]
 fn two_admin_runs_land_in_two_directories() {
     let dir = std::env::temp_dir().join(format!("ran-collector-two-runs-{}", std::process::id()));
@@ -301,7 +302,7 @@ fn two_admin_runs_land_in_two_directories() {
         ran_collector::source::UdpSource::from_socket(socket, Duration::from_millis(20)).unwrap(),
     );
 
-    // A gNB reporting every 20 ms for the whole test.
+    // A CU reporting every 20 ms for the whole test.
     let feeding = Arc::new(AtomicBool::new(true));
     {
         let feeding = Arc::clone(&feeding);
@@ -315,9 +316,10 @@ fn two_admin_runs_land_in_two_directories() {
     }
 
     // RUN_ID empty, exactly as the lab compose passes it under the admin.
-    let cfg = ran_collector::CollectorConfig::new("", &dir);
+    let mut cfg = ran_collector::CollectorConfig::new("", &dir);
+    cfg.node = ran_collector::RanNode::Cu;
     let stop = Arc::new(AtomicBool::new(false));
-    let mut admin_cfg = admin::AdminConfig::new(admin_url, "gnb", "gnb01", 0);
+    let mut admin_cfg = admin::AdminConfig::new(admin_url, "cu", "cu01", 0);
     admin_cfg.retry = Duration::from_millis(100);
     let collector = {
         let stop = Arc::clone(&stop);
@@ -330,15 +332,19 @@ fn two_admin_runs_land_in_two_directories() {
     collector.join().unwrap().expect("collector run");
 
     let rows = |run: &str| {
-        std::fs::read_to_string(dir.join(run).join("ran/samples.csv"))
+        std::fs::read_to_string(dir.join(run).join("ran-cu/samples.csv"))
             .map(|csv| csv.lines().count().saturating_sub(1))
-            .unwrap_or_else(|e| panic!("{run}: no CSV under {run}/ran/: {e}"))
+            .unwrap_or_else(|e| panic!("{run}: no CSV under {run}/ran-cu/: {e}"))
     };
     assert!(rows("run-a") > 0, "run-a recorded nothing");
     assert!(rows("run-b") > 0, "run-b recorded nothing");
     assert!(
-        !dir.join("ran").exists(),
+        !dir.join("ran-cu").exists(),
         "a run wrote to the shared startup directory"
+    );
+    assert!(
+        !dir.join("run-a").join("ran-du").exists(),
+        "a CU collector wrote into the DU's folder"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

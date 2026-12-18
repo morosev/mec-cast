@@ -7,8 +7,8 @@ The recorder treats ``site`` as an opaque ``u8`` tag (telemetry
 ``recorder.rs``); the *meaning* is fixed here and in ``docs/_facts.yml``'s
 ``outputs.sites`` table — change either only with the other.
 
-The gNB collector (``ran/collector``) is deliberately absent: it records KPIs,
-not per-frame samples, and does not participate in this numbering.
+The DU and CU collectors (``ran/collector``) are deliberately absent: they
+record KPIs, not per-frame samples, and do not participate in this numbering.
 """
 
 #: LiDAR client, on the UE. First stamp of a frame's life (`capture_ns`).

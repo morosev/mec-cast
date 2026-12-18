@@ -33,9 +33,12 @@ PROTOCOL_VERSION = 1
 class NodeType(StrEnum):
     CLIENT = "client"
     EDGE = "edge"
-    GNB = "gnb"
+    #: The RAN metrics collectors, one beside each OCUDU component: the DU
+    #: (`odu`) and the CU (`ocu`), each reading its own remote_control JSON.
+    DU = "du"
+    CU = "cu"
     #: The E2 xApp on the near-RT RIC (ADR-0010): the standards-path RAN
-    #: source beside the gNB's JSON collector.
+    #: source beside the DU and CU collectors' JSON metrics.
     XAPP = "xapp"
     RENDER = "render"
     #: The media profile (ADR-0015): the str0m relay on the edge, and the
@@ -48,8 +51,9 @@ class NodeType(StrEnum):
 
 #: The node types that run a ROS middleware session -- Zenoh or Fast DDS
 #: (ADR-0013) -- and so report it as `params.middleware` and its link as
-#: `params.transport`. The gNB collector and the xApp have none: a transport
-#: they report (the collector's udp/ws metrics feed) is not a middleware link.
+#: `params.transport`. The DU and CU collectors and the xApp have none: a
+#: transport they report (a collector's udp/ws metrics feed) is not a
+#: middleware link.
 MIDDLEWARE_NODE_TYPES = frozenset({NodeType.CLIENT, NodeType.EDGE, NodeType.RENDER})
 
 #: What a run measures, from its params.profile: the robotics profile's
@@ -68,7 +72,8 @@ NODE_PROFILE: dict[NodeType, str | None] = {
     NodeType.RELAY: "media",
     NodeType.SENDER: "media",
     NodeType.RECEIVER: "media",
-    NodeType.GNB: None,
+    NodeType.DU: None,
+    NodeType.CU: None,
     NodeType.XAPP: None,
 }
 
@@ -205,8 +210,8 @@ class HelloPayload(_Payload):
     node_type: NodeType
     node_id: str
     host: str = ""
-    #: Which zone this node belongs to: one gNB, its UEs and its edge, run
-    #: as one unit (not a radio cell -- a gNB may serve several, and the edge
+    #: Which zone this node belongs to: one DU, its UEs and its edge, run
+    #: as one unit (not a radio cell -- a DU may serve several, and the edge
     #: is in none). Empty means "not declared", which is every deployment
     #: that has not written a topology file; the admin then treats it as the
     #: single default zone. Additive under the `extra="ignore"` rule, so a
@@ -223,8 +228,8 @@ class HelloPayload(_Payload):
 class Peer(_Payload):
     """A counterpart this node is exchanging data with.
 
-    For the edge, one publisher on the cloud topic. For the gNB, one UE from
-    the last srsRAN metrics datagram.
+    For the edge, one publisher on the cloud topic. For a DU collector, one UE
+    from its last metrics report.
     """
 
     peer_id: str

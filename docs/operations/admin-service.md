@@ -39,8 +39,8 @@ In the lab the admin runs on the **infra** host, brought up by the existing role
 bash deploy/lab/deploy.sh infra <user@host>
 ```
 
-The UE and gNB roles dial it at `ws://${EDGE_HOST}:8099/ws/node`. The
-documented start order `infra → edge → gnb → ue` already brings it up first,
+Every other role dials it at `ws://${INFRA_HOST}:8099/ws/node`. The
+documented start order `infra → edge → cu → du → ue` already brings it up first,
 the nodes that dial it, and a node that starts first simply retries every 30 s.
 
 ## The run table
@@ -49,7 +49,7 @@ the nodes that dial it, and a node that starts first simply retries every 30 s.
 `robotics`) and **WebRTC** (video through the relay, profile `media`). They
 share the run lifecycle and little else, so each tab shows only its own runs,
 its own Add form, its nodes -- with columns that fit them -- and its findings.
-The gNB tap and the xApp serve both and appear on both, as do findings about
+The DU and CU taps and the xApp serve both and appear on both, as do findings about
 any run (clocks, versions, logging, the topology); each finding carries the
 `profile` it is about, or none. A tab shows how many of its runs are active.
 
@@ -64,7 +64,7 @@ any run (clocks, versions, logging, the topology); each finding carries the
 | `#` | Monotonic run number, for talking about a run out loud |
 | Run | Last eight characters of the id; click to copy the whole thing |
 | Status | The state machine's current state |
-| Participants | the counts of the run's roles -- client / edge / gnb / render / xapp for a robotics run, relay / sender / receiver / gnb / xapp for a media run -- red when a *required* role is missing |
+| Participants | the counts of the run's roles -- client / edge / du / cu / render / xapp for a robotics run, relay / sender / receiver / du / cu / xapp for a media run -- red when a *required* role is missing |
 | Started | When the run began. **Rows are ordered newest first by this**, not by id |
 | Findings | Count of errors currently detected for the active run |
 
@@ -73,8 +73,8 @@ any run (clocks, versions, logging, the topology); each finding carries the
 (WebRTC video through the relay, [ADR-0015](../architecture/adr/0015-media-profile-relay.md)).
 The profile decides which nodes a start recruits -- a lidar client never
 joins a media run, nor a WebRTC sender a robotics one -- and what quorum is:
-one client and one edge, or the relay, a sender and a receiver. The gNB tap
-and the xApp join both. A check about one scenario's nodes judges them only
+one client and one edge, or the relay, a sender and a receiver. The DU and CU
+taps and the xApp join both. A check about one scenario's nodes judges them only
 while a run of that scenario is active: an idle edge is `WF_EDGE_IDLE` in a
 robotics run and expected in a media one. A media run's params also carry `stream`,
 `video_source`, `video_width`, `video_height` and `video_fps`, which the
@@ -127,8 +127,8 @@ draft ──start──► starting ──quorum──► running ◄──recov
 | `stopped` | Finished cleanly | Remove |
 | `failed` | Never reached quorum, or everything went offline | Remove |
 
-Quorum is one client and one edge. The gNB, the renderer and the E2 xApp are
-optional — a run with no RAN KPIs, or with nobody watching, is a legitimate
+Quorum is one client and one edge. The DU and CU taps, the renderer and the
+E2 xApp are optional — a run with no RAN KPIs, or with nobody watching, is a legitimate
 run, so no such absence degrades it. A renderer that is present but starved
 *is* a fault: `WF_RENDER_STARVED`, whose remedy names the default that causes
 it, since the edge's `publish_result` is off unless asked for.
@@ -178,8 +178,8 @@ nothing.
 | `WF_NO_PEER` | Client publishing, edge sees no publisher |
 | `WF_QOS_MISMATCH` | Publisher and subscriber `reliability` differ |
 | `WF_NO_FRAMES` | Client's frame count rising, edge's flat |
-| `WF_GNB_ABSENT` | No gNB collector — a warning; the run is still valid |
-| `WF_GNB_SILENT` | Collector listening (UDP or WebSocket) but srsRAN is sending nothing |
+| `WF_DU_ABSENT`, `WF_CU_ABSENT` | No DU (or CU) collector — a warning; the run is still valid |
+| `WF_DU_SILENT`, `WF_CU_SILENT` | The collector is listening (UDP or WebSocket) but its DU (or CU) is sending nothing |
 | `WF_XAPP_NO_E2` | The E2 xApp is up but the RIC has no E2 node connected |
 | `WF_KPM_SILENT` | The xApp is subscribed but no KPM indications arrive |
 | `WF_RAN_SOURCES_DISAGREE` | The JSON tap and the xApp's KPM disagree on UE throughput by more than 25 % — a real disagreement or a wrong KPM unit ([ran/schema](../../ran/schema/metrics.md)) |
@@ -205,8 +205,8 @@ see below. Without one they are silent, which is the point: an undeclared
 fleet is not a wrong fleet.
 
 **Every finding is scoped to a zone.** Role checks, the client-to-edge
-pairing, and quorum are all judged within one zone, so a gNB in zone B cannot
-satisfy zone A's `WF_GNB_ABSENT`, and clients are never paired against edges
+pairing, and quorum are all judged within one zone, so a DU in zone B cannot
+satisfy zone A's `WF_DU_ABSENT`, and clients are never paired against edges
 they can never reach. Each finding carries the `zone` it belongs to, and a
 run freezes only its own zone's findings into its manifest — pinning another
 zone's problems onto a run's permanent record would misattribute them to
@@ -220,7 +220,7 @@ in the platform that can detect either.
 ## The declared topology
 
 By default the admin knows the *rules* — one client and one edge for quorum,
-a warning for a missing gNB, silence for a missing renderer or xApp — but not the
+a warning for a missing DU or CU, silence for a missing renderer or xApp — but not the
 *fleet*. Declaring the fleet is opt-in:
 
 ```bash
@@ -250,9 +250,9 @@ already being judged against them.
 
 ### Zones
 
-A zone is one `UE → gNB → Edge` chain: a gNB, the UEs attached to it
-(clients, renderers) and the edge that serves them, run as one unit. It is
-not a radio cell. A gNB may serve several cells, and the edge and its router
+A zone is one `UE → DU → CU → Edge` chain: a DU and its CU, the UEs attached
+to them (clients, renderers) and the edge that serves them, run as one unit.
+It is not a radio cell. A DU may serve several cells, and the edge and its router
 sit in none; in the RAN data, `cell` keeps its radio meaning (the PCI or E2
 node, `ran/schema/metrics.md`). Runs are per-zone: each zone has at
 most one active run, and `run.start` recruits only that zone's nodes while
@@ -265,9 +265,9 @@ default zone, which is every deployment that has not declared a topology.
 
 It also carries optional `roles:` overrides, merged onto the defaults, with
 `required` (counts toward quorum) and `absence` (error / warn / null)
-separate. They have to be separate: the gNB is *not* required — a run with
-no RAN KPIs is a real run — yet its absence is still worth reporting, since
-it usually means the collector failed to start rather than that nobody
+separate. They have to be separate: the DU and CU are *not* required — a run with
+no RAN KPIs is a real run — yet their absence is still worth reporting, since
+it usually means a collector failed to start rather than that nobody
 wanted RAN data.
 
 **One source, three readers.** The role rules drive the quorum check, the
@@ -327,7 +327,7 @@ rather than a silent drop.
 **Four implementations, one fixture.** The service
 (`services/admin/src/mec_cast_admin/protocol.py`), the Python node client
 (`ros2/src/mec_cast_admin_client/`), the Rust node client
-(`telemetry/src/admin.rs`, the gNB collector's and the media relay's) and the
+(`telemetry/src/admin.rs`, the DU and CU collectors' and the media relay's) and the
 WebRTC client's (`clients/webrtc_native/admin_client.js`) are separate
 implementations. All four test suites read
 `services/admin/tests/vectors.json`, so they cannot drift apart in silence.

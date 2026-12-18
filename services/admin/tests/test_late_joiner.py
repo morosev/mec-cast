@@ -1,7 +1,7 @@
 """A node that joins while a run is `stopping` must not record it.
 
 The failure this covers happened locally (2026-10-09, `make up-ran-admin`):
-the gNB collector's first admin connect failed, its retry landed in the one
+the RAN collector's first admin connect failed, its retry landed in the one
 second the run spent in `stopping`, and the welcome offered that run as
 `active_run`. The `run.stop` broadcast had already gone out, so nothing ever
 told the collector to stop; it sat `running` against a stopped run with no
@@ -54,7 +54,7 @@ class TestLateJoiner:
             run_id = stopping_run(client, stack)
             assert state_of(client, run_id)["state"] == RunState.STOPPING
 
-            node, _, welcome = hello(client, stack, "gnb", "ran")
+            node, _, welcome = hello(client, stack, "du", "ran")
 
             assert welcome.active_run is None, (
                 "a node joining after run.stop went out is never told to stop"
@@ -69,7 +69,7 @@ class TestLateJoiner:
             run_id = start_run(client)
             assert client.post(f"/api/v1/runs/{run_id}/start").status_code == 200
 
-            node, _, welcome = hello(client, stack, "gnb", "ran")
+            node, _, welcome = hello(client, stack, "du", "ran")
 
             assert welcome.active_run is not None
             assert welcome.active_run.run_id == run_id
@@ -87,14 +87,14 @@ class TestLateJoiner:
             assert state_of(client, run_id)["state"] == RunState.STOPPED
             # Connected only now, so no broadcast stop can reach it: the only
             # stop it can receive is the one its own status earns.
-            node, sock, welcome = hello(client, stack, "gnb", "ran")
+            node, sock, welcome = hello(client, stack, "du", "ran")
             assert welcome.active_run is None
             manifest_before = dict(client.app.state.orchestrator.get_run(run_id).sites)
 
             # Checked through the journal before reading the socket: without
             # the fix no frame ever comes, and a bare receive would hang.
-            report(sock, node, "gnb", run_id)
-            report(sock, node, "gnb", run_id)  # a second status earns no second stop
+            report(sock, node, "du", run_id)
+            report(sock, node, "du", run_id)  # a second status earns no second stop
             time.sleep(0.3)
             stops = [e for e in journal_events(tmp_path, run_id) if e["event"] == "late-stop"]
             assert [e["node_id"] for e in stops] == [node]

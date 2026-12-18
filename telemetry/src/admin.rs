@@ -1,4 +1,4 @@
-//! Admin control-plane client for the Rust nodes: the gNB collector
+//! Admin control-plane client for the Rust nodes: the DU and CU collectors
 //! (`ran/collector`) and the media relay (`edge/media-relay`). Each says what
 //! it is with `node_type`; the protocol is the same for all.
 //!
@@ -51,11 +51,11 @@ pub struct AdminReport {
 
 pub struct AdminConfig {
     pub url: String,
-    /// `gnb`, `relay`: the admin's NodeType.
+    /// `du`, `cu`, `relay`: the admin's NodeType.
     pub node_type: String,
     pub node_id: String,
     pub host: String,
-    /// Zone, from `ZONE`: a gNB, its UEs and
+    /// Zone, from `ZONE`: a DU, its UEs and
     /// its edge, run as one unit. Empty unless the deployment declares a
     /// topology; the admin then treats this node as being in the single
     /// default zone. Additive on the wire — the admin ignores unknown
@@ -342,7 +342,7 @@ fn interpret(text: &str, socket: &mut Socket, cfg: &AdminConfig) -> Option<Comma
 }
 
 /// The status payload shape the admin expects from a node that neither
-/// streams nor subscribes (the gNB collector, the relay).
+/// streams nor subscribes (the DU and CU collectors, the relay).
 pub fn status_payload(
     node_type: &str,
     state: &str,

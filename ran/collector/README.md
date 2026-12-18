@@ -1,50 +1,60 @@
 # ran-collector
 
-Taps the srsRAN O-DU's MAC/scheduler metrics so RAN state can be correlated with
+Taps OCUDU's DU and CU metrics so RAN state can be correlated with
 application-layer latency — answering not just *how late* a point cloud was
-but *why*.
+but *why*. One collector runs beside each component, `RAN_NODE=du` or `cu`:
+the DU gives the scheduler, MAC, RLC and upper PHY; the CU gives PDCP, NGAP
+and RRC; both give their executors and resource use.
 
 ## How it works
 
-srsRAN Project's gNB exports metrics as JSON. Which transport depends on the
-release, and the collector reads either:
+OCUDU's DU (`odu`) and CU (`ocu`) export their metrics as JSON, each over
+its own `remote_control` WebSocket, as srsRAN Project did from 25.04. Older
+srsRAN releases pushed UDP instead. The collector reads either:
 
-| srsRAN | Transport | gnb.yml |
+| Release | Transport | Config |
 |---|---|---|
-| ≤ 24.x | UDP push, one datagram per report | `metrics: {enable_json_metrics: true, addr: <collector host>, port: 55555}` |
-| 25.04+ | `remote_control` WebSocket; the collector connects and sends `{"cmd":"metrics_subscribe"}` | `metrics: {enable_json: true}` and `remote_control: {enabled: true, bind_addr: 127.0.0.1, port: 8001}` |
+| srsRAN ≤ 24.x | UDP push, one datagram per report | `metrics: {enable_json_metrics: true, addr: <collector host>, port: 55555}` |
+| srsRAN 25.04+, OCUDU | `remote_control` WebSocket; the collector connects and sends `{"cmd":"metrics_subscribe"}` | `metrics: {enable_json: true}` and `remote_control: {enabled: true, bind_addr: 127.0.0.1, port: 8001}` |
 
 ```yaml
-# srsRAN 25.04+
+# OCUDU: the DU's. The CU's remote_control is on 8011, so the two can share a host.
 metrics:
   enable_json: true
 remote_control:
   enabled: true
-  bind_addr: 127.0.0.1     # the collector runs on the gNB host (network_mode: host)
+  bind_addr: 127.0.0.1     # the collector runs on the same host (network_mode: host)
   port: 8001
 ```
 
-`GNB_METRICS_SOURCE` picks the transport:
+The full sections, metric layers included, are in
+[`deploy/lab/ocudu/`](../../deploy/lab/ocudu/).
+
+`RAN_METRICS_SOURCE` picks the transport:
 - **`udp`** reads only the UDP push.
 - **`ws`** reads only the WebSocket.
 - **`auto`** is the default. It listens on both and locks onto whichever
-  delivers first. A gNB that somehow sends on both is still recorded once per
-  report, not twice.
+  delivers first. A source that somehow sends on both is still recorded once
+  per report, not twice.
 
 The chosen transport, and any WebSocket connection error, appear in the
-admin's gNB node status: `source`, `metrics_transport`, `ws_connected`,
-`ws_last_error`.
+admin's `du` or `cu` node status: `source`, `metrics_transport`,
+`ws_connected`, `ws_last_error`.
 
 **What each report produces**
 - **One CSV row**, `kind=event`, `site=2`:
   - `recv_ns` is the arrival time on the shared telemetry clock.
-  - `send_ns` is **the gNB's own timestamp** for the report. srsRAN has written
-    it as epoch seconds and as a zoneless ISO string, which is read as UTC.
-  - `network_ns` is therefore the metrics pipeline's lag. Collector and gNB
-    share a host, so it needs no PTP.
+  - `send_ns` is **the DU's or CU's own timestamp** for the report. srsRAN has
+    written it as epoch seconds and as a zoneless ISO string, which is read as
+    UTC.
+  - `network_ns` is therefore the metrics pipeline's lag. The collector shares
+    its component's host, so it needs no PTP.
 - **Rows in `kpi.csv`**: the report normalised into the RAN data model
   (`ran/schema/metrics.md`) — canonical names and units, one row per metric
-  per UE or cell. The same rules as the Python normaliser in `ran/py`, held
+  per UE or cell, or per DU, CU or process (`du.*`, `cu.*`, `app.*`, with cell
+  and UE empty). The `app.*` rows look the same from the DU and the CU: the
+  run folder (`ran-du/` or `ran-cu/`) and `context.ran_node` say which process
+  sent them. The same rules as the Python normaliser in `ran/py`, held
   together by `ran/schema/vectors.json` (`tests/vectors.rs`).
 - **One line in `reports.jsonl`**: the report verbatim. This is the local
   record of the deep source, and the way a lab capture becomes a fixture
@@ -52,22 +62,25 @@ admin's gNB node status: `source`, `metrics_transport`, `ws_connected`,
 - **One logging-service entry**: `service: "mec-cast-ran"`,
   `trace_id: run_id`. Its `context` holds:
   - the report verbatim, as `kpi`;
-  - `recv_ns` and `gnb_ts_ns`;
+  - `recv_ns` and `gnb_ts_ns` (the report's own stamp; the name is the data
+    model's, where the gNB is the DU and CU together);
+  - `ran_node`: `du` or `cu`, the collector that recorded it;
   - `ptp: {offset_ns, reliable}`;
   - `norm`: the normalised rows.
 
-The status sent to the admin carries the latest UE throughput sum
+The DU collector's status to the admin carries the latest UE throughput sum
 (`ue_dl/ul_throughput_bps`, integers), which the admin compares with the E2
 xApp's KPM figure (`WF_RAN_SOURCES_DISAGREE`).
 
 KPIs of interest: DL/UL MCS, CQI, HARQ ok/nok, BSR, SNR/RSRP, timing advance,
 per-UE throughput, and the scheduler's own delays (`sr_to_pusch_delay`,
-`pusch_harq_delay`, `crc_delay`).
+`pusch_harq_delay`, `crc_delay`); from the CU, PDCP volumes, drops and
+latencies.
 
 ## Run
 
 ```bash
-GNB_METRICS_SOURCE=auto \
+RAN_NODE=du RAN_METRICS_SOURCE=ws \
 RUN_ID=$(uuidgen | tr A-F a-f) \
 LOGGING_URL=http://infra-host:8000 \
 cargo run --release -p ran-collector
@@ -75,15 +88,16 @@ cargo run --release -p ran-collector
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GNB_METRICS_SOURCE` | `auto` | `udp`, `ws`, or `auto` (both, lock onto the first to deliver) |
-| `GNB_METRICS_ADDR` | `0.0.0.0:55555` | UDP bind address |
-| `GNB_METRICS_WS` | `127.0.0.1:8001` | srsRAN `remote_control`, `host:port` or `ws://` URL |
+| `RAN_NODE` | `du` | `du` or `cu`: the admin node type, the run folder (`ran-du/` or `ran-cu/`) and `context.ran_node` |
+| `RAN_METRICS_SOURCE` | `auto` | `udp`, `ws`, or `auto` (both, lock onto the first to deliver). The lab compose files set `ws` |
+| `RAN_METRICS_ADDR` | `0.0.0.0:55555` | UDP bind address |
+| `RAN_METRICS_WS` | `127.0.0.1:8001` (du), `127.0.0.1:8011` (cu) | The component's `remote_control`, `host:port` or `ws://` URL |
 | `PTP_DEVICE` | — | PHC for `ptp.reliable`, e.g. `/dev/ptp0`; needs the `linux-ptp` build |
 | `RUN_ID` | `dev-run` | Experiment id — must match the other roles; ignored under the admin |
-| `RUNS_DIR` | `runs` | Base directory; each run writes `<RUNS_DIR>/<run_id>/ran/` |
-| `RAN_RAW_REPORTS` | `1` | Keep every report verbatim in `<run>/ran/reports.jsonl` |
+| `RUNS_DIR` | `runs` | Base directory; each run writes `<RUNS_DIR>/<run_id>/ran-du/` (or `ran-cu/`) |
+| `RAN_RAW_REPORTS` | `1` | Keep every report verbatim in `<run>/ran-<node>/reports.jsonl` |
 | `LOGGING_URL` | — | Logging service; omit to write CSV only |
-| `RAN_LOGGING` | `1` | `0` stops sending reports to the logging service; the run directory is written as before. Independent of the xApp's `KPM_LOGGING`, so the tap alone feeds the dashboard's radio panel on a deployment with no RIC. The admin's gNB node shows it as `logging`: `on`, `off` or `no-url` |
+| `RAN_LOGGING` | `1` | `0` stops sending reports to the logging service; the run directory is written as before. Independent of the xApp's `KPM_LOGGING`, so the tap alone feeds the dashboard's radio panel on a deployment with no RIC. The admin's `du` or `cu` node shows it as `logging`: `on`, `off` or `no-url` |
 | `ADMIN_URL` | — | Admin control plane; with it, the admin names and scopes the runs |
 
 **Build features**
@@ -93,8 +107,8 @@ cargo run --release -p ran-collector
 - `linux-ptp` opens the PHC. The image (`deploy/docker/ran.Dockerfile`)
   builds with it.
 
-In the lab it runs as a container beside the gNB:
-`deploy/lab/compose.gnb.yml`.
+In the lab one runs as a container beside each component, the lab roles `du`
+and `cu`: `deploy/lab/compose.du.yml` and `deploy/lab/compose.cu.yml`.
 
 ## Testing without the lab
 
@@ -105,24 +119,25 @@ In the lab it runs as a container beside the gNB:
 | `testdata/srsran_metrics.jsonl` | ≤ 24.x (`ue_list[].ue_container`, numeric timestamp) | Hand-written. To be replaced by a lab capture. |
 | `testdata/srsran_ws_metrics.synthetic.jsonl` | 25.x (`cells[].{cell_metrics,event_list,ue_list}`, ISO timestamp) | **Synthetic**, shaped after the srsRAN docs. To be replaced by a lab capture. |
 
-Pin a real capture whenever the lab's gNB version changes. The schema varies
-between releases, which is why the parser is lenient and forwards the whole
-report.
+Pin a real capture whenever the lab's OCUDU version changes. The schema
+varies between releases, which is why the parser is lenient and forwards the
+whole report.
 
 ```bash
-bash scripts/ran-fixture.sh <run_id> <srsran-version> <udp|ws>
+bash scripts/ran-fixture.sh <run_id> <version> <udp|ws>               # the DU's
+RAN_NODE=cu bash scripts/ran-fixture.sh <run_id> <version> <udp|ws>   # the CU's
 ```
 
 This copies the run's `reports.jsonl` into `testdata/srsran_<version>.lab.jsonl`
-with a provenance sidecar. `tests/fixtures.rs` checks **every** `testdata/*.jsonl`
+(`.cu.lab.jsonl` from a CU) with a provenance sidecar. `tests/fixtures.rs` checks **every** `testdata/*.jsonl`
 without naming it:
 - each line parses;
 - each report's timestamp is readable;
-- some report carries a UE;
+- some report carries a UE, in a DU capture;
 - a `.lab.jsonl` has a sidecar naming its srsRAN version.
 
 The lab procedure is in the deploy manual,
-[The gNB — metrics tap, E2 and the RIC](../../docs/operations/deploy-manual.md#the-gnb--metrics-tap-e2-and-the-ric).
+[The DU and CU — metrics taps, E2 and the RIC](../../docs/operations/deploy-manual.md#the-du-and-cu--metrics-taps-e2-and-the-ric).
 
 **Tests.** They replay those fixtures over real sockets:
 
@@ -132,13 +147,13 @@ cargo test -p ran-collector
 
 - `tests/replay.rs`: UDP.
 - `tests/ws_replay.rs`: a stub `remote_control` server, plus `auto` against a
-  gNB sending on both transports.
+  source sending on both transports.
 - `tests/admin_ws.rs`: the control plane, including two admin-driven runs
-  landing in two directories.
+  landing in two directories, under the CU's own folder.
 - `tests/fixtures.rs`: every fixture, as above.
 
-**The whole path in containers, with no radio and no srsRAN build.**
-`ran/sim/gnb_sim.py` (gnb-sim) emits the fixture's reports over UDP and the
+**The whole path in containers, with no radio and no OCUDU build.**
+`ran/sim/ran_sim.py` (ran-sim) emits the fixture's reports over UDP and the
 WebSocket at the same time, re-stamped with the current time:
 
 ```bash
@@ -154,7 +169,7 @@ cycling the fixture.
 ## Scope
 
 **Observe only.** No E2, no RIC, no control. This collector is the deep,
-srsRAN-specific source. The standards-aligned E2 xApp is planned *beside* it,
+OCUDU-specific source. The standards-aligned E2 xApp is planned *beside* it,
 not instead of it, and both normalise into one RAN data model — see
 [ADR-0010](../../docs/architecture/adr/0010-two-ran-sources.md), which
 supersedes ADR-0005.
@@ -163,11 +178,12 @@ supersedes ADR-0005.
 
 With `ADMIN_URL` set, the collector joins the admin service and records only
 between `run.start` and `run.stop`. Each run gets its own
-`<RUNS_DIR>/<run_id>/ran/`.
+`<RUNS_DIR>/<run_id>/ran-du/` (or `ran-cu/`), the leaf it reports to the admin
+as `params.out_leaf`.
 
 Reports arriving while idle are counted but not recorded. That count is what
-lets the admin tell "srsRAN is sending nothing" (`WF_GNB_SILENT`) apart from
-"we are simply not recording".
+lets the admin tell "the DU (or CU) is sending nothing" (`WF_DU_SILENT`,
+`WF_CU_SILENT`) apart from "we are simply not recording".
 
 The client is synchronous `tungstenite`, the same crate the WebSocket metrics
 source uses:
