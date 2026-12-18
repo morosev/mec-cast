@@ -29,7 +29,8 @@ DU or CU. The live check is Phase 0 item 2. Section 11 lists what stays open.
   - `deploy/lab/ocudu/build.sh` refuses unpinned or dirty trees for this reason,
     and checks `--version` after the build.
 - Verified with `deploy/lab/ocudu/build.sh`:
-  - **lima VM `ran`** (aarch64, Ubuntu clang 18.1.3, 5 jobs, 126 min):
+  - **lima VM `ran`** (aarch64, Ubuntu clang 18.1.3, 5 jobs, 7 min on an idle VM;
+    the first run's 126 min of wall time included the VM being suspended):
     `odu` prints `OCUDU 5G DU version 26.10.0 (e0db566aac)`, `ocu` the same
     with `CU`, and `gnb` with `gNB`; `schedlog` built. ZeroMQ was linked, and
     UHD was not installed. The submodule stayed clean afterwards.

@@ -179,7 +179,15 @@ if [ -n "$CONFIGURE_ONLY" ]; then
 fi
 
 # --- build ------------------------------------------------------------------
-echo "==> building $TARGETS with $JOBS jobs (the first build takes most of an hour)"
+# OCUDU's CMakeLists turns ccache on by itself when it is installed. Without
+# it, a fresh build tree or a cleaned one recompiles all ~1,300 files.
+if command -v ccache >/dev/null; then
+  cache_note="ccache on: unchanged files come from the cache"
+else
+  cache_note="no ccache: every fresh build tree recompiles everything (sudo apt install ccache)"
+fi
+echo "==> building $TARGETS with $JOBS jobs; $cache_note"
+echo "    a first build compiles ~1,300 files: 7 min in the 8-CPU, 12 GiB VM (5 jobs)"
 # shellcheck disable=SC2086  # TARGETS is a list of targets
 cmake --build "$BUILD" --target $TARGETS -j "$JOBS"
 
@@ -220,6 +228,9 @@ done
 
 echo
 echo "OCUDU $COMMIT built in $BUILD ($((SECONDS / 60)) min)."
+if command -v ccache >/dev/null; then
+  ccache --show-stats 2>/dev/null | grep -i -E 'hit|miss|cache size' | sed 's/^/  ccache: /' || true
+fi
 case " $TARGETS " in
   *" gnb "*) echo "Local testbed: GNB_BIN=$BUILD/apps/gnb/gnb make attach-local-5g" ;;
 esac

@@ -52,8 +52,8 @@ See [docs/architecture/str0m-profile.md](../docs/architecture/str0m-profile.md).
 
 The DU and CU hosts, and the lima VM `ran`, build `odu`, `ocu`, `gnb` and
 `schedlog` from this submodule with
-[`deploy/lab/ocudu/build.sh`](../deploy/lab/ocudu/build.sh). That takes about
-two hours in the VM. OCUDU stamps the commit it was built from into every
+[`deploy/lab/ocudu/build.sh`](../deploy/lab/ocudu/build.sh). A clean build takes about
+7 minutes in the VM. OCUDU stamps the commit it was built from into every
 binary's `--version`, so the script refuses a tree that is not at mec-cast's
 pin or has local changes. It never enters a docker image.
 [docs/research/ocudu-26.10-observability.md](../docs/research/ocudu-26.10-observability.md)
