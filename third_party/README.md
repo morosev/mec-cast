@@ -10,12 +10,14 @@ every docker build context (`.dockerignore`) — `webrtc/` alone is ~20 GB.
 | `webrtc/src` | [WebRTC](https://webrtc.googlesource.com/src) | [mec-cast-webrtc](https://github.com/morosev/mec-cast-webrtc) (`mec-cast`) | `SendTimestampNsExtension`; force every frame to be a timing frame; expose encode duration; a release workflow that prebuilds it |
 | `str0m` | [algesten/str0m](https://github.com/algesten/str0m) | [mec-cast-str0m](https://github.com/morosev/mec-cast-str0m) (`main`) | none in use: the [relay](../edge/README.md#media-relay) needs only upstream features |
 | `mpeg-pcc-tmc13` | [MPEGGroup/mpeg-pcc-tmc13](https://github.com/MPEGGroup/mpeg-pcc-tmc13) (G-PCC reference, v23.0-rc2) | [mpeg-pcc-tmc13](https://github.com/morosev/mpeg-pcc-tmc13) (`master`) | slices of a frame encoded and decoded in parallel; a C interface for embedding the codec |
+| `ocudu` | [OCUDU](https://gitlab.com/ocudu/ocudu) (tag `release_26_10`; GitHub mirror [ocudu/ocudu](https://github.com/ocudu/ocudu)) | [mec-cast-ocudu](https://github.com/morosev/mec-cast-ocudu) (`mec-cast`) | the packet-trace exporter, still to come; until then `mec-cast` is the release unchanged |
 
 ## Getting them
 
 ```bash
 git submodule update --init third_party/str0m          # small
 git submodule update --init third_party/mpeg-pcc-tmc13 # small
+git submodule update --init third_party/ocudu          # ~110 MB; only DU and CU hosts build it
 make fetch-libwebrtc                                    # prebuilt libwebrtc, 60-90 MB
 git submodule update --init --recursive third_party/webrtc/src   # the source, ~20 GB
 ```
@@ -45,3 +47,26 @@ dependency stays a live option; logic belongs in
 [`edge/media-relay`](../edge/media-relay/), not in the library.
 
 See [docs/architecture/str0m-profile.md](../docs/architecture/str0m-profile.md).
+
+## OCUDU
+
+The DU and CU hosts, and the lima VM `ran`, build `odu`, `ocu`, `gnb` and
+`schedlog` from this submodule with
+[`deploy/lab/ocudu/build.sh`](../deploy/lab/ocudu/build.sh). That takes about
+two hours in the VM. OCUDU stamps the commit it was built from into every
+binary's `--version`, so the script refuses a tree that is not at mec-cast's
+pin or has local changes. It never enters a docker image.
+[docs/research/ocudu-26.10-observability.md](../docs/research/ocudu-26.10-observability.md)
+records what the exporter will hook into.
+
+- **Licence.** OCUDU is BSD-3-Clause-Open-MPI. Its code may be reused in
+  mec-cast if its notice is kept.
+- **Record format.** mec-cast specifies the trace record format; the fork only
+  encodes it.
+- **Keep the delta small.** Hooks and encoding belong in the fork, and
+  everything else stays in mec-cast, so that each OCUDU release is a short
+  rebase.
+- **Moving to a later release:**
+  1. Fetch the release's tag from upstream (`release_*` are tags, not branches).
+  2. Rebase `mec-cast` onto it and push the branch.
+  3. Bump the pin here, then rebuild.

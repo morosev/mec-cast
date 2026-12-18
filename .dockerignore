@@ -1,5 +1,7 @@
 # Keep the docker build context small: only telemetry/, ran/, ros2/, deploy/ matter.
 # third_party/webrtc alone is ~20 GB — it must never enter a build context.
+# third_party/ocudu stays out too: the DU and CU hosts build it natively
+# (deploy/lab/ocudu/build.sh), never in an image.
 .git/
 third_party/
 # ...except the G-PCC codec, which the ROS image builds (ADR-0014). Its build
