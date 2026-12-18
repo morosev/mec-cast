@@ -48,7 +48,7 @@
      "ue": "",
      "metric": "cell.avg_latency",
      "value": 95.0,
-     "unit": ""
+     "unit": "us"
     },
     {
      "source": "json",
@@ -288,7 +288,7 @@
      "ue": "",
      "metric": "cell.avg_latency",
      "value": 95.0,
-     "unit": ""
+     "unit": "us"
     },
     {
      "source": "json",
@@ -333,7 +333,7 @@
      "ue": "",
      "metric": "cell.max_latency",
      "value": 410.0,
-     "unit": ""
+     "unit": "us"
     },
     {
      "source": "json",
@@ -369,7 +369,7 @@
      "ue": "17921",
      "metric": "ue.crc_delay_avg",
      "value": 0.9,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -378,7 +378,7 @@
      "ue": "17921",
      "metric": "ue.crc_delay_max",
      "value": 2.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -459,7 +459,7 @@
      "ue": "17921",
      "metric": "ue.pusch_harq_delay_avg",
      "value": 3.4,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -468,7 +468,7 @@
      "ue": "17921",
      "metric": "ue.pusch_harq_delay_max",
      "value": 9.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -495,7 +495,7 @@
      "ue": "17921",
      "metric": "ue.sr_to_pusch_delay_avg",
      "value": 2.1,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -504,7 +504,7 @@
      "ue": "17921",
      "metric": "ue.sr_to_pusch_delay_max",
      "value": 6.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -587,7 +587,12 @@
        "some_new_counter": 4,
        "flag": true,
        "label": "x",
-       "none": null
+       "none": null,
+       "some_new_series": [
+        1,
+        2,
+        3
+       ]
       },
       "ue_list": [
        {
@@ -620,7 +625,34 @@
      "gnb_ts_ns": 1754500000500000000,
      "cell": "7",
      "ue": "",
-     "metric": "cell.raw.latency_histogram_mean",
+     "metric": "cell.latency_hist_0us",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1754500000500000000,
+     "cell": "7",
+     "ue": "",
+     "metric": "cell.latency_hist_50us",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1754500000500000000,
+     "cell": "7",
+     "ue": "",
+     "metric": "cell.latency_hist_100us",
+     "value": 3.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1754500000500000000,
+     "cell": "7",
+     "ue": "",
+     "metric": "cell.raw.some_new_series_mean",
      "value": 2.0,
      "unit": ""
     },
@@ -649,7 +681,7 @@
      "ue": "100",
      "metric": "ue.crc_delay_avg",
      "value": 1.5,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -658,7 +690,7 @@
      "ue": "100",
      "metric": "ue.crc_delay_max",
      "value": 4.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -835,7 +867,7 @@
      "ue": "",
      "metric": "cell.pucch_rb_usage_avg",
      "value": 0.05,
-     "unit": ""
+     "unit": "prb"
     },
     {
      "source": "json",
@@ -844,7 +876,7 @@
      "ue": "17921",
      "metric": "ue.ce_delay_avg",
      "value": 0.5,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -853,7 +885,7 @@
      "ue": "17921",
      "metric": "ue.ce_delay_max",
      "value": 1.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -862,7 +894,7 @@
      "ue": "17921",
      "metric": "ue.crc_delay_avg",
      "value": 0.75,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -871,7 +903,7 @@
      "ue": "17921",
      "metric": "ue.crc_delay_max",
      "value": 2.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -880,7 +912,7 @@
      "ue": "17921",
      "metric": "ue.pucch_harq_delay_avg",
      "value": 1.5,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -889,7 +921,7 @@
      "ue": "17921",
      "metric": "ue.pucch_harq_delay_max",
      "value": 4.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -898,7 +930,7 @@
      "ue": "17921",
      "metric": "ue.pusch_harq_delay_avg",
      "value": 3.25,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -907,16 +939,16 @@
      "ue": "17921",
      "metric": "ue.pusch_harq_delay_max",
      "value": 9.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
      "gnb_ts_ns": 1792531296500000000,
      "cell": "1",
      "ue": "17921",
-     "metric": "ue.raw.max_dl_lcid0_flush_delay",
+     "metric": "ue.dl_lcid0_flush_delay_max",
      "value": 11.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -925,7 +957,7 @@
      "ue": "17921",
      "metric": "ue.sr_to_pusch_delay_avg",
      "value": 2.5,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -934,7 +966,7 @@
      "ue": "17921",
      "metric": "ue.sr_to_pusch_delay_max",
      "value": 7.0,
-     "unit": ""
+     "unit": "ms"
     },
     {
      "source": "json",
@@ -1284,6 +1316,1514 @@
      "metric": "ue.rlc.drb1.ul_sdus",
      "value": 28.0,
      "unit": "count"
+    }
+   ]
+  },
+  {
+   "name": "ocudu_2610_sched_extras",
+   "input": {
+    "timestamp": "2026-10-20T21:21:36.500",
+    "cells": [
+     {
+      "cell_metrics": {
+       "pci": 1,
+       "average_latency": 12,
+       "max_latency": 480,
+       "avg_prach_delay": 3,
+       "nof_conres_timer_expired": 2,
+       "nof_conres_ce_never_acked": 1,
+       "total_prach_preambles": 5,
+       "two_step_prachs_detected": 0,
+       "latency_histogram": [
+        990,
+        7,
+        2,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      },
+      "ue_list": [
+       {
+        "pci": 1,
+        "rnti": 17921,
+        "ue": 0,
+        "nof_pucch_f0f1_invalid_harqs": 1,
+        "nof_pucch_f2f3f4_invalid_harqs": 2,
+        "nof_pucch_f2f3f4_invalid_csis": 3,
+        "nof_pusch_invalid_harqs": 4,
+        "nof_pusch_invalid_csis": 5,
+        "max_dl_lcid1_flush_delay": 6
+       }
+      ]
+     }
+    ]
+   },
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.avg_latency",
+     "value": 12.0,
+     "unit": "us"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.max_latency",
+     "value": 480.0,
+     "unit": "us"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.avg_prach_delay",
+     "value": 3.0,
+     "unit": "slot"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.conres_timer_expired",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.conres_ce_never_acked",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.prach_preambles",
+     "value": 5.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.two_step_prachs",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_0us",
+     "value": 990.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_50us",
+     "value": 7.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_100us",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_150us",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_200us",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_250us",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_300us",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_350us",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_400us",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.latency_hist_450us",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "17921",
+     "metric": "ue.pucch_f0f1_invalid_harqs",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "17921",
+     "metric": "ue.pucch_f2f3f4_invalid_harqs",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "17921",
+     "metric": "ue.pucch_f2f3f4_invalid_csis",
+     "value": 3.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "17921",
+     "metric": "ue.pusch_invalid_harqs",
+     "value": 4.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "17921",
+     "metric": "ue.pusch_invalid_csis",
+     "value": 5.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "1",
+     "ue": "17921",
+     "metric": "ue.dl_lcid1_flush_delay_max",
+     "value": 6.0,
+     "unit": "ms"
+    }
+   ]
+  },
+  {
+   "name": "ocudu_mac_all_fields",
+   "input": {
+    "du": {
+     "du_high": {
+      "mac": {
+       "dl": [
+        {
+         "average_latency_us": 9.914,
+         "cpu_usage_percent": 0.0009914,
+         "max_latency_us": 50.083,
+         "min_latency_us": 3.459,
+         "pci": 1
+        }
+       ]
+      }
+     }
+    },
+    "timestamp": "2026-10-20T21:21:36.324"
+   },
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296324000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.mac.dl_latency_avg_ns",
+     "value": 9914.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296324000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.mac.dl_latency_min_ns",
+     "value": 3459.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296324000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.mac.dl_latency_max_ns",
+     "value": 50083.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296324000000,
+     "cell": "1",
+     "ue": "",
+     "metric": "cell.mac.dl_cpu_usage",
+     "value": 0.0009914,
+     "unit": "%"
+    }
+   ]
+  },
+  {
+   "name": "ocudu_du_low_phy",
+   "input": {
+    "timestamp": "2026-10-20T21:21:36.500",
+    "du_low": {
+     "dl": {
+      "ldpc_encoder": {
+       "avg_cb_size_bits": 8448,
+       "average_latency_us": 2.5,
+       "min_latency_us": 1,
+       "max_latency_us": 10,
+       "average_throughput_mbps": 1500.5,
+       "cpu_usage_percent": 1.25
+      },
+      "precoding_layer_mapping": {
+       "average_latency_us": 3.5,
+       "throughput_per_nof_layers_mresps": [
+        100,
+        200.5,
+        0,
+        0
+       ],
+       "cpu_usage_percent": 0.5
+      },
+      "modulation_mapper": {
+       "qpsk_mod_throughput_mbps": 1,
+       "qam16_mod_throughput_mbps": 2,
+       "qam64_mod_throughput_mbps": 3,
+       "qam256_mod_throughput_mbps": 4,
+       "qam1024_mod_throughput_mbps": 0,
+       "cpu_usage_percent": 0.25
+      },
+      "average_latency_us": 40,
+      "max_latency_us": 120,
+      "max_latency_slot": "123.4",
+      "cpu_usage_percent": 4
+     },
+     "ul": {
+      "ldpc_decoder": {
+       "average_cb_size_bits": 3840,
+       "average_latency_us": 12,
+       "average_throughput_mbps": 80,
+       "cpu_usage_percent": 2
+      },
+      "transform_precoder": {
+       "average_latency_us": 0.5,
+       "average_throughput_mreps": 12.5,
+       "cpu_usage_percent": 0
+      },
+      "algo_efficiency": {
+       "bler": 0.1,
+       "evm": 0.05,
+       "sinr_db": 21.5
+      },
+      "some_new_block": {
+       "nof_widgets": 7,
+       "series": [
+        1,
+        3
+       ],
+       "ok": true
+      },
+      "average_throughput_mbps": 90
+     }
+    }
+   },
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.ldpc_encoder.cb_size_avg_bits",
+     "value": 8448.0,
+     "unit": "bit"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.ldpc_encoder.latency_avg_ns",
+     "value": 2500.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.ldpc_encoder.latency_min_ns",
+     "value": 1000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.ldpc_encoder.latency_max_ns",
+     "value": 10000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.ldpc_encoder.throughput_bps",
+     "value": 1500500000.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.ldpc_encoder.cpu_usage",
+     "value": 1.25,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.precoding_layer_mapping.latency_avg_ns",
+     "value": 350.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.precoding_layer_mapping.throughput_1layer_reps",
+     "value": 100000000.0,
+     "unit": "RE/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.precoding_layer_mapping.throughput_2layer_reps",
+     "value": 200500000.0,
+     "unit": "RE/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.precoding_layer_mapping.throughput_3layer_reps",
+     "value": 0.0,
+     "unit": "RE/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.precoding_layer_mapping.throughput_4layer_reps",
+     "value": 0.0,
+     "unit": "RE/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.precoding_layer_mapping.cpu_usage",
+     "value": 0.5,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.modulation_mapper.qpsk_throughput_bps",
+     "value": 1000000.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.modulation_mapper.qam16_throughput_bps",
+     "value": 2000000.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.modulation_mapper.qam64_throughput_bps",
+     "value": 3000000.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.modulation_mapper.qam256_throughput_bps",
+     "value": 4000000.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.modulation_mapper.qam1024_throughput_bps",
+     "value": 0.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.modulation_mapper.cpu_usage",
+     "value": 0.25,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.latency_avg_ns",
+     "value": 40000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.latency_max_ns",
+     "value": 120000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.dl.cpu_usage",
+     "value": 4.0,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.ldpc_decoder.cb_size_avg_bits",
+     "value": 3840.0,
+     "unit": "bit"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.ldpc_decoder.latency_avg_ns",
+     "value": 12000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.ldpc_decoder.throughput_bps",
+     "value": 80000000.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.ldpc_decoder.cpu_usage",
+     "value": 2.0,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.transform_precoder.latency_avg_ns",
+     "value": 500.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.transform_precoder.throughput_reps",
+     "value": 12500000.0,
+     "unit": "RE/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.transform_precoder.cpu_usage",
+     "value": 0.0,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.algo_efficiency.bler",
+     "value": 0.1,
+     "unit": "ratio"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.algo_efficiency.evm",
+     "value": 0.05,
+     "unit": ""
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.algo_efficiency.sinr_db",
+     "value": 21.5,
+     "unit": "dB"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.some_new_block.raw.nof_widgets",
+     "value": 7.0,
+     "unit": ""
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.some_new_block.raw.series_mean",
+     "value": 2.0,
+     "unit": ""
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "du.phy.ul.throughput_bps",
+     "value": 90000000.0,
+     "unit": "bit/s"
+    }
+   ]
+  },
+  {
+   "name": "ocudu_executor",
+   "inputs": [
+    {
+     "timestamp": "2026-10-20T21:21:36.500",
+     "executor_metrics": {
+      "name": "lower_phy_exec#0",
+      "nof_executes": 2000,
+      "nof_defers": 3,
+      "enqueue_avg": 1.5,
+      "enqueue_max": 40,
+      "task_avg": 12.25,
+      "task_max": 300,
+      "cpu_load": 2.45,
+      "nof_vol_ctxt_switch": 10,
+      "nof_invol_ctxt_switch": 2,
+      "nof_new_thing": 1
+     }
+    },
+    {
+     "timestamp": "2026-10-20T21:21:36.600",
+     "executor_metrics": [
+      {
+       "name": "",
+       "nof_executes": 1
+      }
+     ]
+    }
+   ],
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.executes",
+     "value": 2000.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.defers",
+     "value": 3.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.enqueue_latency_avg_ns",
+     "value": 1500.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.enqueue_latency_max_ns",
+     "value": 40000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.task_duration_avg_ns",
+     "value": 12250.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.task_duration_max_ns",
+     "value": 300000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.cpu_load",
+     "value": 2.45,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.vol_ctx_switches",
+     "value": 10.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.invol_ctx_switches",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.lower_phy_exec_0.raw.nof_new_thing",
+     "value": 1.0,
+     "unit": ""
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296600000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.exec.unnamed.executes",
+     "value": 1.0,
+     "unit": "count"
+    }
+   ]
+  },
+  {
+   "name": "ocudu_app_resource_usage",
+   "input": {
+    "timestamp": "2026-10-20T21:21:36.500",
+    "app_resource_usage": {
+     "cpu_usage_percent": 150.5,
+     "mem_total_mb": 512.5,
+     "mem_usage_percent": 3.2,
+     "power_consumption_watts": 45.5
+    }
+   },
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.cpu_usage",
+     "value": 150.5,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.mem_rss_bytes",
+     "value": 537395200.0,
+     "unit": "byte"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.mem_usage",
+     "value": 3.2,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.power_w",
+     "value": 45.5,
+     "unit": "W"
+    }
+   ]
+  },
+  {
+   "name": "ocudu_buffer_pool",
+   "input": {
+    "timestamp": "2026-10-20T21:21:36.500",
+    "buffer_pool": {
+     "central_cache_size": 1048576
+    }
+   },
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "app.buffer_pool.central_cache_segments",
+     "value": 1048576.0,
+     "unit": "count"
+    }
+   ]
+  },
+  {
+   "name": "ocudu_cu_up_pdcp",
+   "input": {
+    "timestamp": "2026-10-20T21:21:36.500",
+    "cu-up": {
+     "pdcp": {
+      "dl": {
+       "average_latency_us": 15.5,
+       "min_latency_us": 2,
+       "max_latency_us": 120,
+       "average_throughput_mbps": 25.5,
+       "cpu_usage_percent": 0.75
+      },
+      "ul": {
+       "average_latency_us": 8,
+       "average_throughput_mbps": 3.5,
+       "cpu_usage_percent": 0.25
+      }
+     }
+    }
+   },
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.pdcp.dl.latency_avg_ns",
+     "value": 15500.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.pdcp.dl.latency_min_ns",
+     "value": 2000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.pdcp.dl.latency_max_ns",
+     "value": 120000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.pdcp.dl.throughput_bps",
+     "value": 25500000.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.pdcp.dl.cpu_usage",
+     "value": 0.75,
+     "unit": "%"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.pdcp.ul.latency_avg_ns",
+     "value": 8000.0,
+     "unit": "ns"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.pdcp.ul.throughput_bps",
+     "value": 3500000.0,
+     "unit": "bit/s"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.pdcp.ul.cpu_usage",
+     "value": 0.25,
+     "unit": "%"
+    }
+   ]
+  },
+  {
+   "name": "ocudu_cu_up_nrup_stub",
+   "inputs": [
+    {
+     "timestamp": "2026-10-20T21:21:36.500",
+     "cu-up": {
+      "nrup": {
+       "dl": null,
+       "ul": null
+      }
+     }
+    },
+    {
+     "timestamp": "2026-10-20T21:21:36.600",
+     "cu-up": {
+      "nrup": {
+       "dl": {},
+       "ul": {
+        "nof_future_counter": 3
+       }
+      }
+     }
+    }
+   ],
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296600000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.up.nrup.ul.raw.nof_future_counter",
+     "value": 3.0,
+     "unit": ""
+    }
+   ]
+  },
+  {
+   "name": "ocudu_cu_cp",
+   "input": {
+    "timestamp": "2026-10-20T21:21:36.500",
+    "cu-cp": {
+     "id": "srs-cu-cp",
+     "ngaps": {
+      "ngap": [
+       {
+        "amf_name": "open5gs.amf",
+        "connected": true,
+        "supported_plmns": "00101",
+        "pdu_session_management": {
+         "s-nssai": "1",
+         "nof_pdu_sessions_requested_to_setup": 3,
+         "nof_pdu_sessions_successfully_setup": 2,
+         "nof_pdu_sessions_failed_to_setup": {
+          "radio_network-unspecified": 1,
+          "transport-unspecified": 0,
+          "nas-normal_release": 0
+         }
+        },
+        "paging_measurement": {
+         "nof_cn_initiated_paging_requests": 4
+        }
+       },
+       {
+        "amf_name": "",
+        "connected": false,
+        "pdu_session_management": {
+         "nof_pdu_sessions_requested_to_setup": 0,
+         "nof_pdu_sessions_failed_to_setup": {}
+        }
+       }
+      ],
+      "nof_handover_preparations_requested": 2,
+      "nof_successful_handover_preparations": 1
+     },
+     "rrcs": {
+      "du": [
+       {
+        "gnb_du_id": 3,
+        "rrc_connection_number": {
+         "mean_nof_rrc_connections": 1,
+         "max_nof_rrc_connections": 2,
+         "mean_nof_inactive_rrc_connections": 0,
+         "max_nof_inactive_rrc_connections": 0
+        },
+        "rrc_connection_establishment": {
+         "attempted_rrc_connection_establishments": {
+          "emergency": 0,
+          "mo_sig": 2,
+          "mo_data": 1
+         },
+         "successful_rrc_connection_establishments": {
+          "mo_sig": 2,
+          "mo_data": 0
+         }
+        },
+        "rrc_connection_reestablishment": {
+         "attempted_rrc_connection_reestablishments": 1,
+         "successful_rrc_connection_reestablishments_with_ue_context": 1,
+         "successful_rrc_connection_reestablishments_without_ue_context": 0
+        },
+        "rrc_connection_resume": {
+         "attempted_rrc_connection_resumes": [
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+         ],
+         "successful_rrc_connection_resumes": [
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ],
+         "successful_rrc_connection_resumes_with_fallback": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ],
+         "rrc_connection_resumes_followed_by_network_release": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+         ],
+         "attempted_rrc_connection_resumes_followed_by_rrc_setup": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "some_new_group": {
+         "nof_things": 5
+        }
+       },
+       {
+        "rrc_connection_resume": {
+         "attempted_rrc_connection_resumes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+         ]
+        }
+       }
+      ],
+      "nof_handover_executions_requested": 1,
+      "nof_successful_handover_executions": 1
+     },
+     "nof_new_top_counter": 9
+    }
+   },
+   "expected": [
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ngap.open5gs_amf.pdu_sessions_requested",
+     "value": 3.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ngap.open5gs_amf.pdu_sessions_setup",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ngap.open5gs_amf.pdu_sessions_failed.radio_network-unspecified",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ngap.open5gs_amf.pdu_sessions_failed",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ngap.open5gs_amf.paging_requests",
+     "value": 4.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ngap.amf1.pdu_sessions_requested",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ngap.amf1.pdu_sessions_failed",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ho_preparations_requested",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ho_preparations_successful",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ho_executions_requested",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.ho_executions_successful",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.connections_mean",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.connections_max",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.inactive_connections_mean",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.inactive_connections_max",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.establishments_attempted.mo_sig",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.establishments_attempted.mo_data",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.establishments_attempted",
+     "value": 3.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.establishments_successful.mo_sig",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.establishments_successful",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.reestablishments_attempted",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.reestablishments_successful_with_ue_context",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.reestablishments_successful_without_ue_context",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_attempted.mo_data",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_attempted.rna_upd",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_attempted",
+     "value": 3.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_successful.mo_data",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_successful",
+     "value": 2.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_successful_with_fallback",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_followed_by_network_release.rna_upd",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_followed_by_network_release",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.resumes_followed_by_rrc_setup",
+     "value": 0.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du3.raw.some_new_group.nof_things",
+     "value": 5.0,
+     "unit": ""
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du1.resumes_attempted.cause11",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.rrc.du1.resumes_attempted",
+     "value": 1.0,
+     "unit": "count"
+    },
+    {
+     "source": "json",
+     "gnb_ts_ns": 1792531296500000000,
+     "cell": "",
+     "ue": "",
+     "metric": "cu.cp.raw.nof_new_top_counter",
+     "value": 9.0,
+     "unit": ""
     }
    ]
   }

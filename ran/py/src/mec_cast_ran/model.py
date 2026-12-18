@@ -10,15 +10,17 @@ KPI_CSV_HEADER = ("source", "gnb_ts_ns", "recv_ns", "cell", "ue", "metric", "val
 
 @dataclass(frozen=True)
 class RanSample:
-    """One metric, for one cell or UE, at one gNB timestamp.
+    """One metric, for one UE, cell, DU, CU or process, at one RAN timestamp.
 
-    * ``source`` — ``json`` (srsRAN metrics) or ``kpm`` (E2SM-KPM).
+    * ``source`` — ``json`` (srsRAN / OCUDU metrics) or ``kpm`` (E2SM-KPM).
     * ``gnb_ts_ns`` — the RAN's own timestamp for the measurement, 0 if none.
     * ``recv_ns`` — when the collector/xApp received it; filled at record time.
-    * ``cell`` — PCI (json) or E2 node id (kpm).
-    * ``ue`` — RNTI (json), ``e2:<gNB-CU-UE-F1AP-ID>`` (kpm), "" for cell rows.
+    * ``cell`` — PCI (json) or E2 node id (kpm); "" for ``du.``, ``cu.`` and
+      ``app.`` rows, which name no cell.
+    * ``ue`` — RNTI (json), ``e2:<gNB-CU-UE-F1AP-ID>`` (kpm), "" for the rows
+      of a cell, a DU, a CU or a process.
     * ``metric`` — canonical name from ran/schema/metrics.md.
-    * ``unit`` — canonical unit, or "" where srsRAN does not document one.
+    * ``unit`` — canonical unit, or "" where the source does not settle one.
     """
 
     source: str

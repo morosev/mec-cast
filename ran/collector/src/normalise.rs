@@ -1,5 +1,5 @@
-//! srsRAN JSON report -> `RanSample` rows: the collector's half of the RAN
-//! data model (ADR-0010).
+//! srsRAN / OCUDU JSON report -> `RanSample` rows: the collector's half of the
+//! RAN data model (ADR-0010).
 //!
 //! The Python package `ran/py` (`mec_cast_ran`) implements the same rules for
 //! analysis and for the E2 xApp. `ran/schema/vectors.json` is the contract
@@ -8,24 +8,39 @@
 //!
 //! Rules, in short: every numeric UE field becomes `ue.<canonical>` (or
 //! `ue.raw.<field>` when the field is unknown), an `{avg, max}` object one row
-//! per key, a numeric array its `_mean`; cells likewise under `cell.`; each
+//! per key, a numeric array its `_mean`; cells likewise under `cell.`, except
+//! the scheduler's `latency_histogram`, which gives one row per bin; each
 //! `event_list` entry `event.<type>` = 1. Identity fields, booleans, strings
-//! and nulls are not measurements. A unit srsRAN does not document is "".
+//! and nulls are not measurements. A unit the source does not settle is "".
 //!
-//! OCUDU (26.10) sends two more layers as messages of their own: `rlc_metrics`
-//! becomes `ue.rlc.drb<id>.<ul|dl>_<field>` (rx is the uplink, tx the
-//! downlink; latency sums become averages in ns), and `du.du_high.mac.<dl|ul>`
-//! becomes `cell.mac.<dl|ul>_<field>`. An RLC message names its UE by the DU's
-//! UE index; a [`UeIndex`] carried across one gNB's reports maps it to the
-//! RNTI and cell the scheduler message gave, else the UE is `du-ue:<index>`.
+//! OCUDU (26.10) sends its other layers as messages of their own:
+//! - `rlc_metrics` becomes `ue.rlc.drb<id>.<ul|dl>_<field>` (rx is the uplink,
+//!   tx the downlink; latency sums become averages in ns). An RLC message names
+//!   its UE by the DU's UE index; a [`UeIndex`] carried across one gNB's
+//!   reports maps it to the RNTI and cell the scheduler message gave, else the
+//!   UE is `du-ue:<index>`.
+//! - `du.du_high.mac.<dl|ul>` becomes `cell.mac.<dl|ul>_<field>`.
+//! - `du_low` (the DU's upper PHY) becomes `du.phy.<path>`, and each
+//!   `cu-up.<layer>` (PDCP, NR-U) `cu.up.<layer>.<path>`: the JSON path, with
+//!   OCUDU's shared leaf names made canonical by [`LEAF`].
+//! - `cu-cp` becomes `cu.cp.ngap.<amf>.*`, `cu.cp.rrc.du<id>.*` and the
+//!   `cu.cp.ho_*` totals. A counter by cause (a `{cause: count}` object, or
+//!   for RRC resumes a bare array) gives its total and one row per non-zero
+//!   cause.
+//! - `executor_metrics`, `app_resource_usage` and `buffer_pool`, which the DU
+//!   and the CU both send, become `app.exec.<name>.*`, `app.*` and
+//!   `app.buffer_pool.*`. Nothing in them says which process sent them: the
+//!   stream they arrived on does.
+//!
+//! The rows of these last three kinds name no cell and no UE.
 
 use std::collections::HashMap;
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::report_timestamp_ns;
 
-/// One metric for one cell or UE at one gNB timestamp.
+/// One metric for one UE, cell, DU, CU or process at one RAN timestamp.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RanSample {
     pub gnb_ts_ns: i64,
@@ -41,7 +56,8 @@ pub const KPI_CSV_HEADER: &str = "source,gnb_ts_ns,recv_ns,cell,ue,metric,value,
 
 impl RanSample {
     /// One `kpi.csv` line (no newline). Cells and UEs are numeric strings and
-    /// metric names are dotted identifiers, so nothing needs quoting.
+    /// metric names are dotted identifiers (names taken from data go through
+    /// `label`), so nothing needs quoting.
     pub fn csv_line(&self, recv_ns: i64) -> String {
         let value = if self.value.fract() == 0.0 && self.value.abs() < 1e15 {
             format!("{}", self.value as i64)
@@ -63,7 +79,7 @@ impl RanSample {
     }
 }
 
-/// srsRAN per-UE field -> (canonical metric, unit).
+/// srsRAN / OCUDU per-UE field -> (canonical metric, unit).
 const JSON_UE: &[(&str, &str, &str)] = &[
     ("dl_brate", "ue.dl_throughput_bps", "bit/s"),
     ("ul_brate", "ue.ul_throughput_bps", "bit/s"),
@@ -87,30 +103,58 @@ const JSON_UE: &[(&str, &str, &str)] = &[
     ("pusch_ta_ns", "ue.pusch_ta_ns", "ns"),
     ("pucch_ta_ns", "ue.pucch_ta_ns", "ns"),
     ("srs_ta_ns", "ue.srs_ta_ns", "ns"),
-    // Units undocumented by srsRAN: verify in the lab before giving one.
-    ("sr_to_pusch_delay", "ue.sr_to_pusch_delay", ""),
-    ("pusch_harq_delay", "ue.pusch_harq_delay", ""),
-    ("pucch_harq_delay", "ue.pucch_harq_delay", ""),
-    ("crc_delay", "ue.crc_delay", ""),
-    ("ce_delay", "ue.ce_delay", ""),
-    // OCUDU 26.10 sends the same delays flat, avg_<x> / max_<x>, not as an
-    // {avg, max} object. Same canonical names either way, so a campaign can
-    // span both layouts (testdata/srsran_26.10.0.lab.jsonl).
-    ("avg_sr_to_pusch_delay", "ue.sr_to_pusch_delay_avg", ""),
-    ("max_sr_to_pusch_delay", "ue.sr_to_pusch_delay_max", ""),
-    ("avg_pusch_harq_delay", "ue.pusch_harq_delay_avg", ""),
-    ("max_pusch_harq_delay", "ue.pusch_harq_delay_max", ""),
-    ("avg_pucch_harq_delay", "ue.pucch_harq_delay_avg", ""),
-    ("max_pucch_harq_delay", "ue.pucch_harq_delay_max", ""),
-    ("avg_crc_delay", "ue.crc_delay_avg", ""),
-    ("max_crc_delay", "ue.crc_delay_max", ""),
-    ("avg_ce_delay", "ue.ce_delay_avg", ""),
-    ("max_ce_delay", "ue.ce_delay_max", ""),
-    ("max_pusch_distance", "ue.max_pusch_distance", ""),
-    ("max_pdsch_distance", "ue.max_pdsch_distance", ""),
+    // The scheduling delays are ms: OCUDU 26.10 fills them from the `*_ms`
+    // fields of scheduler_ue_metrics, and srsRAN 25.04 declares them "ms".
+    // Both send them flat, avg_<x> / max_<x> (testdata/srsran_26.10.0.lab.jsonl);
+    // an {avg, max} object is read under the same canonical names.
+    ("sr_to_pusch_delay", "ue.sr_to_pusch_delay", "ms"),
+    ("pusch_harq_delay", "ue.pusch_harq_delay", "ms"),
+    ("pucch_harq_delay", "ue.pucch_harq_delay", "ms"),
+    ("crc_delay", "ue.crc_delay", "ms"),
+    ("ce_delay", "ue.ce_delay", "ms"),
+    ("avg_sr_to_pusch_delay", "ue.sr_to_pusch_delay_avg", "ms"),
+    ("max_sr_to_pusch_delay", "ue.sr_to_pusch_delay_max", "ms"),
+    ("avg_pusch_harq_delay", "ue.pusch_harq_delay_avg", "ms"),
+    ("max_pusch_harq_delay", "ue.pusch_harq_delay_max", "ms"),
+    ("avg_pucch_harq_delay", "ue.pucch_harq_delay_avg", "ms"),
+    ("max_pucch_harq_delay", "ue.pucch_harq_delay_max", "ms"),
+    ("avg_crc_delay", "ue.crc_delay_avg", "ms"),
+    ("max_crc_delay", "ue.crc_delay_max", "ms"),
+    ("avg_ce_delay", "ue.ce_delay_avg", "ms"),
+    ("max_ce_delay", "ue.ce_delay_max", "ms"),
+    (
+        "max_dl_lcid0_flush_delay",
+        "ue.dl_lcid0_flush_delay_max",
+        "ms",
+    ),
+    (
+        "max_dl_lcid1_flush_delay",
+        "ue.dl_lcid1_flush_delay_max",
+        "ms",
+    ),
+    ("max_pusch_distance", "ue.max_pusch_distance", "ms"),
+    ("max_pdsch_distance", "ue.max_pdsch_distance", "ms"),
+    // Invalid UCI receptions (OCUDU 26.10).
+    (
+        "nof_pucch_f0f1_invalid_harqs",
+        "ue.pucch_f0f1_invalid_harqs",
+        "count",
+    ),
+    (
+        "nof_pucch_f2f3f4_invalid_harqs",
+        "ue.pucch_f2f3f4_invalid_harqs",
+        "count",
+    ),
+    (
+        "nof_pucch_f2f3f4_invalid_csis",
+        "ue.pucch_f2f3f4_invalid_csis",
+        "count",
+    ),
+    ("nof_pusch_invalid_harqs", "ue.pusch_invalid_harqs", "count"),
+    ("nof_pusch_invalid_csis", "ue.pusch_invalid_csis", "count"),
 ];
 
-/// srsRAN per-cell field -> (canonical metric, unit).
+/// srsRAN / OCUDU per-cell field -> (canonical metric, unit).
 const JSON_CELL: &[(&str, &str, &str)] = &[
     ("dl_brate", "cell.dl_throughput_bps", "bit/s"),
     ("ul_brate", "cell.ul_throughput_bps", "bit/s"),
@@ -145,6 +189,18 @@ const JSON_CELL: &[(&str, &str, &str)] = &[
     ("msg3_nof_ok", "cell.msg3_ok", "count"),
     ("msg3_nof_nok", "cell.msg3_nok", "count"),
     (
+        "nof_conres_timer_expired",
+        "cell.conres_timer_expired",
+        "count",
+    ),
+    (
+        "nof_conres_ce_never_acked",
+        "cell.conres_ce_never_acked",
+        "count",
+    ),
+    ("total_prach_preambles", "cell.prach_preambles", "count"),
+    ("two_step_prachs_detected", "cell.two_step_prachs", "count"),
+    (
         "pusch_prbs_used_per_tdd_slot_idx",
         "cell.pusch_prbs_used",
         "prb",
@@ -154,13 +210,24 @@ const JSON_CELL: &[(&str, &str, &str)] = &[
         "cell.pdsch_prbs_used",
         "prb",
     ),
-    ("average_latency", "cell.avg_latency", ""),
-    ("max_latency", "cell.max_latency", ""),
-    ("avg_prach_delay", "cell.avg_prach_delay", ""),
-    ("pucch_tot_rb_usage_avg", "cell.pucch_rb_usage_avg", ""),
+    // The scheduler's slot decision latency: std::chrono::microseconds.
+    ("average_latency", "cell.avg_latency", "us"),
+    ("max_latency", "cell.max_latency", "us"),
+    // OCUDU 26.10 fills it from avg_prach_delay_slots (srsRAN 25.04 said "ms").
+    ("avg_prach_delay", "cell.avg_prach_delay", "slot"),
+    // PUCCH RBs used per UL slot, averaged over the report.
+    ("pucch_tot_rb_usage_avg", "cell.pucch_rb_usage_avg", "prb"),
 ];
 
-const IDENTITY: &[&str] = &["rnti", "pci", "ue", "timestamp"];
+/// Arrays that give one row per bin: (scope, field, metric prefix, bin width
+/// in us). The scheduler's decision-latency histogram counts slots in bins of
+/// 50 us (`scheduler_cell_metrics::nof_usec_per_bin`); the last bin is
+/// open-ended.
+const HISTOGRAMS: &[(&str, &str, &str, i64)] =
+    &[("cell", "latency_histogram", "cell.latency_hist", 50)];
+
+/// Identity, not measurement.
+const IDENTITY: &[&str] = &["rnti", "pci", "ue", "timestamp", "gnb_du_id"];
 
 /// OCUDU RLC counters, per direction: field -> (suffix, unit).
 const RLC_FIELDS: &[(&str, &str, &str)] = &[
@@ -181,8 +248,216 @@ const MAC_FIELDS: &[(&str, &str, &str, f64)] = &[
     ("average_latency_us", "latency_avg_ns", "ns", 1000.0),
     ("max_latency_us", "latency_max_ns", "ns", 1000.0),
     ("min_latency_us", "latency_min_ns", "ns", 1000.0),
-    // The name says percent; 26.10 reports values like 0.001. Verify.
-    ("cpu_usage_percent", "cpu_usage", "", 1.0),
+    // 100 x the average slot's latency / the report period (mac.cpp): a
+    // percent, but of the whole period, so 1/nof_slots of the MAC's load.
+    ("cpu_usage_percent", "cpu_usage", "%", 1.0),
+];
+
+/// OCUDU's leaf names, shared by its PHY and CU-UP generators:
+/// field -> (suffix, unit, scale).
+const LEAF: &[(&str, &str, &str, f64)] = &[
+    ("average_latency_us", "latency_avg_ns", "ns", 1000.0),
+    ("min_latency_us", "latency_min_ns", "ns", 1000.0),
+    ("max_latency_us", "latency_max_ns", "ns", 1000.0),
+    ("average_throughput_mbps", "throughput_bps", "bit/s", 1e6),
+    (
+        "qpsk_mod_throughput_mbps",
+        "qpsk_throughput_bps",
+        "bit/s",
+        1e6,
+    ),
+    (
+        "qam16_mod_throughput_mbps",
+        "qam16_throughput_bps",
+        "bit/s",
+        1e6,
+    ),
+    (
+        "qam64_mod_throughput_mbps",
+        "qam64_throughput_bps",
+        "bit/s",
+        1e6,
+    ),
+    (
+        "qam256_mod_throughput_mbps",
+        "qam256_throughput_bps",
+        "bit/s",
+        1e6,
+    ),
+    (
+        "qam1024_mod_throughput_mbps",
+        "qam1024_throughput_bps",
+        "bit/s",
+        1e6,
+    ),
+    ("average_throughput_mreps", "throughput_reps", "RE/s", 1e6),
+    ("avg_cb_size_bits", "cb_size_avg_bits", "bit", 1.0),
+    ("average_cb_size_bits", "cb_size_avg_bits", "bit", 1.0),
+    ("cpu_usage_percent", "cpu_usage", "%", 1.0),
+    // (CBs - CRC passes) / CBs over the report.
+    ("bler", "bler", "ratio", 1.0),
+    // From the last channel estimate, not an average. OCUDU does not say
+    // what the EVM is expressed in: verify.
+    ("sinr_db", "sinr_db", "dB", 1.0),
+    ("evm", "evm", "", 1.0),
+];
+
+/// Where a metric's scale is not its leaf's: (metric, scale). OCUDU computes
+/// the PDSCH precoder's `average_latency_us` as total ns / TBs / 100, not
+/// / 1000 (o_du_low.cpp), so x100 gives ns.
+const LEAF_SCALE: &[(&str, f64)] = &[("du.phy.dl.precoding_layer_mapping.latency_avg_ns", 100.0)];
+
+/// The PDSCH precoder's rates for 1..4 layers, MRE/s: one row per layer.
+const LAYER_RATES: &str = "throughput_per_nof_layers_mresps";
+
+/// OCUDU executor metrics, one executor per message: field -> (suffix, unit,
+/// scale). Its latencies are us; `cpu_load` is task time x 100 / wall time.
+const EXEC_FIELDS: &[(&str, &str, &str, f64)] = &[
+    ("nof_executes", "executes", "count", 1.0),
+    ("nof_defers", "defers", "count", 1.0),
+    ("enqueue_avg", "enqueue_latency_avg_ns", "ns", 1000.0),
+    ("enqueue_max", "enqueue_latency_max_ns", "ns", 1000.0),
+    ("task_avg", "task_duration_avg_ns", "ns", 1000.0),
+    ("task_max", "task_duration_max_ns", "ns", 1000.0),
+    ("cpu_load", "cpu_load", "%", 1.0),
+    ("nof_vol_ctxt_switch", "vol_ctx_switches", "count", 1.0),
+    ("nof_invol_ctxt_switch", "invol_ctx_switches", "count", 1.0),
+];
+
+/// OCUDU process resource usage: field -> (suffix, unit, scale). CPU is
+/// (user + system time) / wall time x 100, so one busy core is 100;
+/// `mem_total_mb` is the RSS in MiB.
+const APP_FIELDS: &[(&str, &str, &str, f64)] = &[
+    ("cpu_usage_percent", "cpu_usage", "%", 1.0),
+    ("mem_total_mb", "mem_rss_bytes", "byte", 1_048_576.0),
+    ("mem_usage_percent", "mem_usage", "%", 1.0),
+    ("power_consumption_watts", "power_w", "W", 1.0),
+];
+
+/// OCUDU buffer pool: field -> (suffix, unit, scale).
+const BUFFER_POOL_FIELDS: &[(&str, &str, &str, f64)] =
+    &[("central_cache_size", "central_cache_segments", "count", 1.0)];
+
+/// CU-CP, per AMF (`cu-cp.ngaps.ngap[]`): path below the entry -> suffix.
+const NGAP_FIELDS: &[(&str, &str)] = &[
+    (
+        "pdu_session_management.nof_pdu_sessions_requested_to_setup",
+        "pdu_sessions_requested",
+    ),
+    (
+        "pdu_session_management.nof_pdu_sessions_successfully_setup",
+        "pdu_sessions_setup",
+    ),
+    (
+        "pdu_session_management.nof_pdu_sessions_failed_to_setup",
+        "pdu_sessions_failed",
+    ),
+    (
+        "paging_measurement.nof_cn_initiated_paging_requests",
+        "paging_requests",
+    ),
+];
+
+/// CU-CP RRC, per DU (`cu-cp.rrcs.du[]`): path below the entry -> suffix.
+const RRC_FIELDS: &[(&str, &str)] = &[
+    (
+        "rrc_connection_number.mean_nof_rrc_connections",
+        "connections_mean",
+    ),
+    (
+        "rrc_connection_number.max_nof_rrc_connections",
+        "connections_max",
+    ),
+    (
+        "rrc_connection_number.mean_nof_inactive_rrc_connections",
+        "inactive_connections_mean",
+    ),
+    (
+        "rrc_connection_number.max_nof_inactive_rrc_connections",
+        "inactive_connections_max",
+    ),
+    (
+        "rrc_connection_establishment.attempted_rrc_connection_establishments",
+        "establishments_attempted",
+    ),
+    (
+        "rrc_connection_establishment.successful_rrc_connection_establishments",
+        "establishments_successful",
+    ),
+    (
+        "rrc_connection_reestablishment.attempted_rrc_connection_reestablishments",
+        "reestablishments_attempted",
+    ),
+    (
+        "rrc_connection_reestablishment.successful_rrc_connection_reestablishments_with_ue_context",
+        "reestablishments_successful_with_ue_context",
+    ),
+    (
+        "rrc_connection_reestablishment.successful_rrc_connection_reestablishments_without_ue_context",
+        "reestablishments_successful_without_ue_context",
+    ),
+    (
+        "rrc_connection_resume.attempted_rrc_connection_resumes",
+        "resumes_attempted",
+    ),
+    (
+        "rrc_connection_resume.successful_rrc_connection_resumes",
+        "resumes_successful",
+    ),
+    (
+        "rrc_connection_resume.successful_rrc_connection_resumes_with_fallback",
+        "resumes_successful_with_fallback",
+    ),
+    (
+        "rrc_connection_resume.rrc_connection_resumes_followed_by_network_release",
+        "resumes_followed_by_network_release",
+    ),
+    (
+        "rrc_connection_resume.attempted_rrc_connection_resumes_followed_by_rrc_setup",
+        "resumes_followed_by_rrc_setup",
+    ),
+];
+
+/// What each count of an RRC resume counter is for. OCUDU 26.10 has no JSON
+/// writer for `rrc_connection_resume_counter_with_cause`, so nlohmann writes
+/// it as its bare `std::array<unsigned, 11>`: index i is `resume_cause_t` i
+/// (rrc_metrics.h, ran/cause/common.h).
+const RESUME_CAUSES: &[&str] = &[
+    "emergency",
+    "high_prio_access",
+    "mt_access",
+    "mo_sig",
+    "mo_data",
+    "mo_voice_call",
+    "mo_video_call",
+    "mo_sms",
+    "rna_upd",
+    "mps_prio_access",
+    "mcs_prio_access",
+];
+
+/// CU-CP mobility totals: (group in `cu-cp`, field) -> metric.
+const CU_CP_TOTALS: &[(&str, &str, &str)] = &[
+    (
+        "ngaps",
+        "nof_handover_preparations_requested",
+        "cu.cp.ho_preparations_requested",
+    ),
+    (
+        "ngaps",
+        "nof_successful_handover_preparations",
+        "cu.cp.ho_preparations_successful",
+    ),
+    (
+        "rrcs",
+        "nof_handover_executions_requested",
+        "cu.cp.ho_executions_requested",
+    ),
+    (
+        "rrcs",
+        "nof_successful_handover_executions",
+        "cu.cp.ho_executions_successful",
+    ),
 ];
 
 /// DU UE index -> (cell, rnti), learnt from scheduler reports. Keep one per
@@ -191,6 +466,9 @@ pub type UeIndex = HashMap<i64, (String, String)>;
 
 /// Row sink: (cell, ue, metric, value, unit, gnb_ts_ns).
 type Push<'a> = dyn FnMut(&str, &str, String, f64, &'static str, i64) + 'a;
+
+/// (metric, value, unit) of a row that names no cell and no UE.
+type Row = (String, f64, &'static str);
 
 fn number(v: &Value) -> Option<f64> {
     match v {
@@ -205,9 +483,34 @@ fn int_string(v: Option<&Value>) -> String {
         .unwrap_or_default()
 }
 
+/// A name segment taken from data (an executor, AMF or cause name), made safe
+/// for a dotted metric name and an unquoted CSV field: anything outside
+/// `[A-Za-z0-9_-]` becomes `_`.
+fn label(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// The numbers of an all-numeric, non-empty array.
+fn numbers(items: &[Value]) -> Option<Vec<f64>> {
+    let nums: Vec<f64> = items.iter().filter_map(number).collect();
+    (!items.is_empty() && nums.len() == items.len()).then_some(nums)
+}
+
+fn mean(nums: &[f64]) -> f64 {
+    nums.iter().sum::<f64>() / nums.len() as f64
+}
+
 /// (metric, value, unit) for every measurement in one UE or cell object.
 fn fields(
-    obj: &serde_json::Map<String, Value>,
+    obj: &Map<String, Value>,
     table: &[(&str, &str, &'static str)],
     scope: &str,
 ) -> Vec<(String, f64, &'static str)> {
@@ -229,18 +532,199 @@ fn fields(
                     out.push((format!("{name}_{k}"), n, unit));
                 }
             }
-        } else if let Value::Array(items) = raw {
-            let nums: Vec<f64> = items.iter().filter_map(number).collect();
-            if !items.is_empty() && nums.len() == items.len() {
-                out.push((
-                    format!("{name}_mean"),
-                    nums.iter().sum::<f64>() / nums.len() as f64,
-                    unit,
-                ));
+        } else if let Some(nums) = raw.as_array().and_then(|a| numbers(a)) {
+            let histogram = HISTOGRAMS
+                .iter()
+                .find(|(s, field, ..)| *s == scope && field == key);
+            if let Some((.., prefix, width)) = histogram {
+                for (k, n) in nums.iter().enumerate() {
+                    out.push((format!("{prefix}_{}us", k as i64 * width), *n, "count"));
+                }
+            } else {
+                out.push((format!("{name}_mean"), mean(&nums), unit));
             }
         }
     }
     out
+}
+
+/// Rows for a nested OCUDU metrics object (`du_low`, `cu-up.<layer>`): the
+/// metric is `path` plus the JSON path below it, dot-joined, with the leaf
+/// named by [`LEAF`]; an unknown numeric leaf is `<path>.raw.<key>`.
+fn tree_rows(obj: &Map<String, Value>, path: &str, out: &mut Vec<Row>) {
+    for (key, raw) in obj {
+        if IDENTITY.contains(&key.as_str()) {
+            continue;
+        }
+        if let Value::Object(sub) = raw {
+            tree_rows(sub, &format!("{path}.{key}"), out);
+        } else if let Some(nums) = raw.as_array().and_then(|a| numbers(a)) {
+            if key == LAYER_RATES {
+                for (i, n) in nums.iter().enumerate() {
+                    let metric = format!("{path}.throughput_{}layer_reps", i + 1);
+                    out.push((metric, n * 1e6, "RE/s"));
+                }
+            } else {
+                out.push((format!("{path}.raw.{key}_mean"), mean(&nums), ""));
+            }
+        } else if let Some(n) = number(raw) {
+            let (metric, unit, scale) = match LEAF.iter().find(|(f, ..)| f == key) {
+                Some((_, suffix, unit, scale)) => {
+                    let metric = format!("{path}.{suffix}");
+                    let scale = LEAF_SCALE
+                        .iter()
+                        .find(|(m, _)| *m == metric)
+                        .map_or(*scale, |(_, s)| *s);
+                    (metric, *unit, scale)
+                }
+                None => (format!("{path}.raw.{key}"), "", 1.0),
+            };
+            out.push((metric, n * scale, unit));
+        }
+    }
+}
+
+/// Rows for a flat OCUDU object: a known field is `<prefix>.<suffix>`, scaled;
+/// another number `<prefix>.raw.<field>`.
+fn flat_rows(
+    obj: &Map<String, Value>,
+    prefix: &str,
+    table: &[(&str, &str, &'static str, f64)],
+    out: &mut Vec<Row>,
+) {
+    for (key, raw) in obj {
+        let Some(n) = number(raw) else { continue };
+        if IDENTITY.contains(&key.as_str()) {
+            continue;
+        }
+        let (metric, unit, scale) = table
+            .iter()
+            .find(|(f, ..)| f == key)
+            .map(|(_, suffix, unit, scale)| (format!("{prefix}.{suffix}"), *unit, *scale))
+            .unwrap_or_else(|| (format!("{prefix}.raw.{key}"), "", 1.0));
+        out.push((metric, n * scale, unit));
+    }
+}
+
+/// A CU-CP counter: a number, or counts by cause, which give their total
+/// under `metric` and each non-zero cause under `<metric>.<cause>`. The
+/// counts come as OCUDU's `{cause: count}` object, or as a bare array whose
+/// index i is the cause `causes[i]` (else `cause<i>`).
+fn counter_rows(metric: &str, raw: &Value, causes: &[&str], out: &mut Vec<Row>) {
+    let by_cause: Vec<(String, &Value)> = match raw {
+        Value::Object(m) => m.iter().map(|(cause, v)| (label(cause), v)).collect(),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let cause = causes
+                    .get(i)
+                    .map_or_else(|| format!("cause{i}"), |c| c.to_string());
+                (cause, v)
+            })
+            .collect(),
+        _ => {
+            if let Some(n) = number(raw) {
+                out.push((metric.to_string(), n, "count"));
+            }
+            return;
+        }
+    };
+    let mut total = 0.0;
+    for (cause, v) in by_cause {
+        let Some(n) = number(v) else { continue };
+        total += n;
+        if n != 0.0 {
+            out.push((format!("{metric}.{cause}"), n, "count"));
+        }
+    }
+    out.push((metric.to_string(), total, "count"));
+}
+
+/// Rows for one CU-CP list entry (an AMF or a DU). `table` names the known
+/// paths, dot-joined below the entry; another number is `<prefix>.raw.<path>`.
+/// `causes` names the counts of a counter that comes as an array.
+fn entry_rows(
+    obj: &Map<String, Value>,
+    path: &str,
+    prefix: &str,
+    table: &[(&str, &str)],
+    causes: &[&str],
+    out: &mut Vec<Row>,
+) {
+    for (key, raw) in obj {
+        let here = if path.is_empty() {
+            key.clone()
+        } else {
+            format!("{path}.{key}")
+        };
+        if let Some((_, suffix)) = table.iter().find(|(p, _)| *p == here) {
+            counter_rows(&format!("{prefix}.{suffix}"), raw, causes, out);
+        } else if let Value::Object(sub) = raw {
+            entry_rows(sub, &here, prefix, table, causes, out);
+        } else if let Some(n) = number(raw) {
+            if !IDENTITY.contains(&key.as_str()) {
+                out.push((format!("{prefix}.raw.{here}"), n, ""));
+            }
+        }
+    }
+}
+
+/// Rows for OCUDU's `cu-cp` message: per AMF, per DU, and the mobility totals.
+fn cu_cp_rows(cucp: &Map<String, Value>, out: &mut Vec<Row>) {
+    for (group, raw) in cucp {
+        let Value::Object(members) = raw else {
+            if let Some(n) = number(raw) {
+                out.push((format!("cu.cp.raw.{group}"), n, ""));
+            }
+            continue;
+        };
+        for (field, v) in members {
+            match (group.as_str(), field.as_str(), v) {
+                ("ngaps", "ngap", Value::Array(amfs)) => {
+                    for (i, amf) in amfs.iter().enumerate() {
+                        let Some(e) = amf.as_object() else { continue };
+                        let name = match e.get("amf_name").and_then(Value::as_str) {
+                            Some(s) if !s.is_empty() => label(s),
+                            _ => format!("amf{i}"),
+                        };
+                        let prefix = format!("cu.cp.ngap.{name}");
+                        entry_rows(e, "", &prefix, NGAP_FIELDS, &[], out);
+                    }
+                }
+                ("rrcs", "du", Value::Array(dus)) => {
+                    for (i, du) in dus.iter().enumerate() {
+                        let Some(e) = du.as_object() else { continue };
+                        let id = e
+                            .get("gnb_du_id")
+                            .and_then(number)
+                            .map_or(i as i64, |f| f as i64);
+                        let prefix = format!("cu.cp.rrc.du{id}");
+                        entry_rows(e, "", &prefix, RRC_FIELDS, RESUME_CAUSES, out);
+                    }
+                }
+                _ => {
+                    let Some(n) = number(v) else { continue };
+                    let known = CU_CP_TOTALS
+                        .iter()
+                        .find(|(g, f, _)| g == group && f == field);
+                    out.push(match known {
+                        Some((.., metric)) => (metric.to_string(), n, "count"),
+                        None => (format!("cu.cp.raw.{group}.{field}"), n, ""),
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// An object, or each object of a list.
+fn objects(v: Option<&Value>) -> Vec<&Map<String, Value>> {
+    match v {
+        Some(Value::Array(items)) => items.iter().filter_map(Value::as_object).collect(),
+        Some(Value::Object(o)) => vec![o],
+        _ => Vec::new(),
+    }
 }
 
 fn cell_timestamp(cell: &Value) -> Option<i64> {
@@ -303,7 +787,7 @@ pub fn normalise_json_with(report: &Value, index: &mut UeIndex) -> Vec<RanSample
             continue;
         }
         let t = cell_timestamp(c).unwrap_or(ts);
-        let empty = serde_json::Map::new();
+        let empty = Map::new();
         let cm = c
             .get("cell_metrics")
             .and_then(Value::as_object)
@@ -397,6 +881,40 @@ pub fn normalise_json_with(report: &Value, index: &mut UeIndex) -> Vec<RanSample
                 push(&cell, "", metric, n * scale, unit, ts);
             }
         }
+    }
+
+    // OCUDU: one DU, CU or process per message, so no cell and no UE.
+    let mut other: Vec<Row> = Vec::new();
+    if let Some(phy) = obj.get("du_low").and_then(Value::as_object) {
+        tree_rows(phy, "du.phy", &mut other);
+    }
+    if let Some(cu_up) = obj.get("cu-up").and_then(Value::as_object) {
+        for (layer, raw) in cu_up {
+            if let Value::Object(sub) = raw {
+                tree_rows(sub, &format!("cu.up.{layer}"), &mut other);
+            } else if let Some(n) = number(raw) {
+                other.push((format!("cu.up.raw.{layer}"), n, ""));
+            }
+        }
+    }
+    if let Some(cu_cp) = obj.get("cu-cp").and_then(Value::as_object) {
+        cu_cp_rows(cu_cp, &mut other);
+    }
+    for e in objects(obj.get("executor_metrics")) {
+        let name = match e.get("name").and_then(Value::as_str) {
+            Some(s) if !s.is_empty() => label(s),
+            _ => "unnamed".to_string(),
+        };
+        flat_rows(e, &format!("app.exec.{name}"), EXEC_FIELDS, &mut other);
+    }
+    for e in objects(obj.get("app_resource_usage")) {
+        flat_rows(e, "app", APP_FIELDS, &mut other);
+    }
+    for e in objects(obj.get("buffer_pool")) {
+        flat_rows(e, "app.buffer_pool", BUFFER_POOL_FIELDS, &mut other);
+    }
+    for (metric, value, unit) in other {
+        push("", "", metric, value, unit, ts);
     }
 
     rows.sort_by(|a, b| (&a.cell, &a.ue, &a.metric).cmp(&(&b.cell, &b.ue, &b.metric)));
@@ -505,5 +1023,15 @@ mod tests {
         assert_eq!(r.csv_line(9), "json,5,9,1,17921,ue.dl_mcs,27,index");
         let r = RanSample { value: 31.2, ..r };
         assert_eq!(r.csv_line(9), "json,5,9,1,17921,ue.dl_mcs,31.2,index");
+    }
+
+    #[test]
+    fn labels_from_data_are_safe_in_a_metric_name() {
+        assert_eq!(label("lower_phy_exec#0"), "lower_phy_exec_0");
+        assert_eq!(label("amf.open5gs, 1"), "amf_open5gs__1");
+        assert_eq!(
+            label("radio_network-unspecified"),
+            "radio_network-unspecified"
+        );
     }
 }

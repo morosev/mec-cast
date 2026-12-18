@@ -1,4 +1,4 @@
-"""srsRAN JSON reports and E2SM-KPM indications -> :class:`RanSample` rows.
+"""srsRAN / OCUDU JSON reports and E2SM-KPM indications -> :class:`RanSample` rows.
 
 The rules, kept identical to ``ran/collector/src/normalise.rs`` by
 ``ran/schema/vectors.json``:
@@ -11,38 +11,55 @@ JSON (srsRAN metrics, both layouts — ``ue_list[].ue_container`` up to 24.x,
 * a UE field that is an ``{"avg": .., "max": ..}`` object becomes one row per
   numeric key, ``<name>_<key>``;
 * cell fields likewise, ``cell.<canonical>`` / ``cell.raw.<field>``; a numeric
-  array becomes ``<name>_mean``;
+  array becomes ``<name>_mean``, except the scheduler's ``latency_histogram``,
+  which becomes one row per bin (:data:`HISTOGRAMS`);
 * each ``event_list`` entry becomes ``event.<event_type>`` = 1 for its RNTI;
-* booleans, strings, ``null`` and identity fields (rnti, pci, ue) are not
-  measurements and produce no row;
-* OCUDU sends two more layers as messages of their own (26.10):
-  ``rlc_metrics`` becomes per-UE rows ``ue.rlc.drb<id>.<ul|dl>_<field>`` (rx is
-  the uplink, tx the downlink), with the SDU and PDU latency sums turned into
-  averages in ns; ``du.du_high.mac.<dl|ul>[]`` becomes per-cell rows
-  ``cell.mac.<dl|ul>_<field>``. An RLC message names its UE by the DU's UE
-  index, not the RNTI. The scheduler message carries both (``ue`` and
-  ``rnti``), so a :class:`UeIndex` passed across one gNB's stream of reports
-  maps the index to that RNTI and cell; without one the UE is ``du-ue:<index>``
-  and the cell "";
-* a report with none of these (another metrics layer) produces nothing — its
-  raw form is still kept by whoever recorded it.
+* booleans, strings, ``null`` and identity fields (rnti, pci, ue, gnb_du_id)
+  are not measurements and produce no row;
+* OCUDU (26.10) sends its other layers as messages of their own:
 
-Nothing is guessed: a field whose unit srsRAN does not document gets unit "".
-Rows are returned sorted by (cell, ue, metric) so both implementations agree
-on order.
+  - ``rlc_metrics`` becomes per-UE rows ``ue.rlc.drb<id>.<ul|dl>_<field>`` (rx
+    is the uplink, tx the downlink), with the SDU and PDU latency sums turned
+    into averages in ns. An RLC message names its UE by the DU's UE index,
+    not the RNTI. The scheduler message carries both (``ue`` and ``rnti``), so
+    a :class:`UeIndex` passed across one gNB's stream of reports maps the
+    index to that RNTI and cell; without one the UE is ``du-ue:<index>`` and
+    the cell "";
+  - ``du.du_high.mac.<dl|ul>[]`` becomes per-cell rows
+    ``cell.mac.<dl|ul>_<field>``;
+  - ``du_low`` (the DU's upper PHY) becomes ``du.phy.<path>``, and each
+    ``cu-up.<layer>`` (PDCP, NR-U) ``cu.up.<layer>.<path>``: the JSON path,
+    with OCUDU's shared leaf names made canonical by :data:`LEAF`;
+  - ``cu-cp`` becomes ``cu.cp.ngap.<amf>.*``, ``cu.cp.rrc.du<id>.*`` and the
+    ``cu.cp.ho_*`` totals. A counter by cause (a ``{cause: count}`` object,
+    or for RRC resumes a bare array) gives its total and one row per
+    non-zero cause;
+  - ``executor_metrics``, ``app_resource_usage`` and ``buffer_pool``, which
+    the DU and the CU both send, become ``app.exec.<name>.*``, ``app.*`` and
+    ``app.buffer_pool.*``. Nothing in them says which process sent them: the
+    stream they arrived on does.
+
+  The rows of these last three kinds name no cell and no UE;
+* a report with none of these produces nothing — its raw form is still kept
+  by whoever recorded it.
+
+Nothing is guessed: a field whose unit the source does not settle gets unit
+"". Rows are returned sorted by (cell, ue, metric) so both implementations
+agree on order.
 """
 
 from __future__ import annotations
 
 import datetime as _dt
 import math
+import re
 from typing import Any, Iterable
 
 from .model import RanSample
 
-# --- JSON (srsRAN) ------------------------------------------------------------
+# --- JSON (srsRAN / OCUDU) ----------------------------------------------------
 
-#: srsRAN per-UE field -> (canonical metric, unit, scale)
+#: srsRAN / OCUDU per-UE field -> (canonical metric, unit, scale)
 JSON_UE: dict[str, tuple[str, str, float]] = {
     "dl_brate": ("ue.dl_throughput_bps", "bit/s", 1.0),
     "ul_brate": ("ue.ul_throughput_bps", "bit/s", 1.0),
@@ -66,31 +83,38 @@ JSON_UE: dict[str, tuple[str, str, float]] = {
     "pusch_ta_ns": ("ue.pusch_ta_ns", "ns", 1.0),
     "pucch_ta_ns": ("ue.pucch_ta_ns", "ns", 1.0),
     "srs_ta_ns": ("ue.srs_ta_ns", "ns", 1.0),
-    # srsRAN does not document the unit of these; verify in the lab and only
-    # then give them one (ran/schema/metrics.md, "verify" column).
-    "sr_to_pusch_delay": ("ue.sr_to_pusch_delay", "", 1.0),
-    "pusch_harq_delay": ("ue.pusch_harq_delay", "", 1.0),
-    "pucch_harq_delay": ("ue.pucch_harq_delay", "", 1.0),
-    "crc_delay": ("ue.crc_delay", "", 1.0),
-    "ce_delay": ("ue.ce_delay", "", 1.0),
-    # OCUDU 26.10 sends the same delays flat, avg_<x> / max_<x>, not as an
-    # {avg, max} object. Same canonical names either way, so a campaign can
-    # span both layouts (testdata/srsran_26.10.0.lab.jsonl).
-    "avg_sr_to_pusch_delay": ("ue.sr_to_pusch_delay_avg", "", 1.0),
-    "max_sr_to_pusch_delay": ("ue.sr_to_pusch_delay_max", "", 1.0),
-    "avg_pusch_harq_delay": ("ue.pusch_harq_delay_avg", "", 1.0),
-    "max_pusch_harq_delay": ("ue.pusch_harq_delay_max", "", 1.0),
-    "avg_pucch_harq_delay": ("ue.pucch_harq_delay_avg", "", 1.0),
-    "max_pucch_harq_delay": ("ue.pucch_harq_delay_max", "", 1.0),
-    "avg_crc_delay": ("ue.crc_delay_avg", "", 1.0),
-    "max_crc_delay": ("ue.crc_delay_max", "", 1.0),
-    "avg_ce_delay": ("ue.ce_delay_avg", "", 1.0),
-    "max_ce_delay": ("ue.ce_delay_max", "", 1.0),
-    "max_pusch_distance": ("ue.max_pusch_distance", "", 1.0),
-    "max_pdsch_distance": ("ue.max_pdsch_distance", "", 1.0),
+    # The scheduling delays are ms: OCUDU 26.10 fills them from the ``*_ms``
+    # fields of scheduler_ue_metrics, and srsRAN 25.04 declares them "ms".
+    # Both send them flat, avg_<x> / max_<x> (testdata/srsran_26.10.0.lab.jsonl);
+    # an {avg, max} object is read under the same canonical names.
+    "sr_to_pusch_delay": ("ue.sr_to_pusch_delay", "ms", 1.0),
+    "pusch_harq_delay": ("ue.pusch_harq_delay", "ms", 1.0),
+    "pucch_harq_delay": ("ue.pucch_harq_delay", "ms", 1.0),
+    "crc_delay": ("ue.crc_delay", "ms", 1.0),
+    "ce_delay": ("ue.ce_delay", "ms", 1.0),
+    "avg_sr_to_pusch_delay": ("ue.sr_to_pusch_delay_avg", "ms", 1.0),
+    "max_sr_to_pusch_delay": ("ue.sr_to_pusch_delay_max", "ms", 1.0),
+    "avg_pusch_harq_delay": ("ue.pusch_harq_delay_avg", "ms", 1.0),
+    "max_pusch_harq_delay": ("ue.pusch_harq_delay_max", "ms", 1.0),
+    "avg_pucch_harq_delay": ("ue.pucch_harq_delay_avg", "ms", 1.0),
+    "max_pucch_harq_delay": ("ue.pucch_harq_delay_max", "ms", 1.0),
+    "avg_crc_delay": ("ue.crc_delay_avg", "ms", 1.0),
+    "max_crc_delay": ("ue.crc_delay_max", "ms", 1.0),
+    "avg_ce_delay": ("ue.ce_delay_avg", "ms", 1.0),
+    "max_ce_delay": ("ue.ce_delay_max", "ms", 1.0),
+    "max_dl_lcid0_flush_delay": ("ue.dl_lcid0_flush_delay_max", "ms", 1.0),
+    "max_dl_lcid1_flush_delay": ("ue.dl_lcid1_flush_delay_max", "ms", 1.0),
+    "max_pusch_distance": ("ue.max_pusch_distance", "ms", 1.0),
+    "max_pdsch_distance": ("ue.max_pdsch_distance", "ms", 1.0),
+    # Invalid UCI receptions (OCUDU 26.10).
+    "nof_pucch_f0f1_invalid_harqs": ("ue.pucch_f0f1_invalid_harqs", "count", 1.0),
+    "nof_pucch_f2f3f4_invalid_harqs": ("ue.pucch_f2f3f4_invalid_harqs", "count", 1.0),
+    "nof_pucch_f2f3f4_invalid_csis": ("ue.pucch_f2f3f4_invalid_csis", "count", 1.0),
+    "nof_pusch_invalid_harqs": ("ue.pusch_invalid_harqs", "count", 1.0),
+    "nof_pusch_invalid_csis": ("ue.pusch_invalid_csis", "count", 1.0),
 }
 
-#: srsRAN per-cell field -> (canonical metric, unit, scale)
+#: srsRAN / OCUDU per-cell field -> (canonical metric, unit, scale)
 JSON_CELL: dict[str, tuple[str, str, float]] = {
     "dl_brate": ("cell.dl_throughput_bps", "bit/s", 1.0),
     "ul_brate": ("cell.ul_throughput_bps", "bit/s", 1.0),
@@ -108,16 +132,31 @@ JSON_CELL: dict[str, tuple[str, str, float]] = {
     "late_ul_harqs": ("cell.late_ul_harqs", "count", 1.0),
     "msg3_nof_ok": ("cell.msg3_ok", "count", 1.0),
     "msg3_nof_nok": ("cell.msg3_nok", "count", 1.0),
+    "nof_conres_timer_expired": ("cell.conres_timer_expired", "count", 1.0),
+    "nof_conres_ce_never_acked": ("cell.conres_ce_never_acked", "count", 1.0),
+    "total_prach_preambles": ("cell.prach_preambles", "count", 1.0),
+    "two_step_prachs_detected": ("cell.two_step_prachs", "count", 1.0),
     "pusch_prbs_used_per_tdd_slot_idx": ("cell.pusch_prbs_used", "prb", 1.0),
     "pdsch_prbs_used_per_tdd_slot_idx": ("cell.pdsch_prbs_used", "prb", 1.0),
-    "average_latency": ("cell.avg_latency", "", 1.0),
-    "max_latency": ("cell.max_latency", "", 1.0),
-    "avg_prach_delay": ("cell.avg_prach_delay", "", 1.0),
-    "pucch_tot_rb_usage_avg": ("cell.pucch_rb_usage_avg", "", 1.0),
+    # The scheduler's slot decision latency: std::chrono::microseconds.
+    "average_latency": ("cell.avg_latency", "us", 1.0),
+    "max_latency": ("cell.max_latency", "us", 1.0),
+    # OCUDU 26.10 fills it from avg_prach_delay_slots (srsRAN 25.04 said "ms").
+    "avg_prach_delay": ("cell.avg_prach_delay", "slot", 1.0),
+    # PUCCH RBs used per UL slot, averaged over the report.
+    "pucch_tot_rb_usage_avg": ("cell.pucch_rb_usage_avg", "prb", 1.0),
+}
+
+#: Arrays that give one row per bin: (scope, field) -> (metric prefix, bin
+#: width in us). The scheduler's decision-latency histogram counts slots in
+#: bins of 50 us (``scheduler_cell_metrics::nof_usec_per_bin``); the last bin
+#: is open-ended.
+HISTOGRAMS: dict[tuple[str, str], tuple[str, int]] = {
+    ("cell", "latency_histogram"): ("cell.latency_hist", 50),
 }
 
 #: Identity, not measurement.
-_IDENTITY = {"rnti", "pci", "ue", "timestamp"}
+_IDENTITY = {"rnti", "pci", "ue", "timestamp", "gnb_du_id"}
 
 
 def _number(v: Any) -> float | None:
@@ -126,6 +165,24 @@ def _number(v: Any) -> float | None:
     if isinstance(v, (int, float)) and math.isfinite(v):
         return float(v)
     return None
+
+
+def _numbers(raw: Any) -> list[float] | None:
+    """The numbers of an all-numeric, non-empty list."""
+    if not isinstance(raw, list) or not raw:
+        return None
+    nums = [n for n in map(_number, raw) if n is not None]
+    return nums if len(nums) == len(raw) else None
+
+
+_UNSAFE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def _label(s: str) -> str:
+    """A name segment taken from data (an executor, AMF or cause name), made
+    safe for a dotted metric name and an unquoted CSV field: anything outside
+    ``[A-Za-z0-9_-]`` becomes ``_``."""
+    return _UNSAFE.sub("_", s)
 
 
 def _parse_iso_ns(text: str) -> int | None:
@@ -172,6 +229,7 @@ def _fields(
             continue
         name, unit, scale = table.get(key, (f"{scope}.raw.{key}", "", 1.0))
         n = _number(raw)
+        nums = _numbers(raw)
         if n is not None:
             yield name, n * scale, unit
         elif isinstance(raw, dict):
@@ -179,8 +237,14 @@ def _fields(
                 n = _number(v)
                 if n is not None:
                     yield f"{name}_{sub}", n * scale, unit
-        elif isinstance(raw, list) and raw and all(_number(x) is not None for x in raw):
-            yield f"{name}_mean", sum(float(x) for x in raw) / len(raw) * scale, unit
+        elif nums is not None:
+            histogram = HISTOGRAMS.get((scope, key))
+            if histogram is not None:
+                prefix, width = histogram
+                for k, x in enumerate(nums):
+                    yield f"{prefix}_{k * width}us", x, "count"
+            else:
+                yield f"{name}_mean", sum(nums) / len(nums) * scale, unit
 
 
 #: RLC counters, per direction: field -> (suffix, unit). rx is what the gNB
@@ -203,9 +267,279 @@ MAC_FIELDS: dict[str, tuple[str, str, float]] = {
     "average_latency_us": ("latency_avg_ns", "ns", 1000.0),
     "max_latency_us": ("latency_max_ns", "ns", 1000.0),
     "min_latency_us": ("latency_min_ns", "ns", 1000.0),
-    # The name says percent; 26.10 reports values like 0.001. Verify.
-    "cpu_usage_percent": ("cpu_usage", "", 1.0),
+    # 100 x the average slot's latency / the report period (mac.cpp): a
+    # percent, but of the whole period, so 1/nof_slots of the MAC's load.
+    "cpu_usage_percent": ("cpu_usage", "%", 1.0),
 }
+
+#: OCUDU's leaf names, shared by its PHY and CU-UP generators:
+#: field -> (suffix, unit, scale).
+LEAF: dict[str, tuple[str, str, float]] = {
+    "average_latency_us": ("latency_avg_ns", "ns", 1000.0),
+    "min_latency_us": ("latency_min_ns", "ns", 1000.0),
+    "max_latency_us": ("latency_max_ns", "ns", 1000.0),
+    "average_throughput_mbps": ("throughput_bps", "bit/s", 1e6),
+    "qpsk_mod_throughput_mbps": ("qpsk_throughput_bps", "bit/s", 1e6),
+    "qam16_mod_throughput_mbps": ("qam16_throughput_bps", "bit/s", 1e6),
+    "qam64_mod_throughput_mbps": ("qam64_throughput_bps", "bit/s", 1e6),
+    "qam256_mod_throughput_mbps": ("qam256_throughput_bps", "bit/s", 1e6),
+    "qam1024_mod_throughput_mbps": ("qam1024_throughput_bps", "bit/s", 1e6),
+    "average_throughput_mreps": ("throughput_reps", "RE/s", 1e6),
+    "avg_cb_size_bits": ("cb_size_avg_bits", "bit", 1.0),
+    "average_cb_size_bits": ("cb_size_avg_bits", "bit", 1.0),
+    "cpu_usage_percent": ("cpu_usage", "%", 1.0),
+    # (CBs - CRC passes) / CBs over the report.
+    "bler": ("bler", "ratio", 1.0),
+    # From the last channel estimate, not an average. OCUDU does not say what
+    # the EVM is expressed in: verify.
+    "sinr_db": ("sinr_db", "dB", 1.0),
+    "evm": ("evm", "", 1.0),
+}
+
+#: Where a metric's scale is not its leaf's: metric -> scale. OCUDU computes
+#: the PDSCH precoder's ``average_latency_us`` as total ns / TBs / 100, not
+#: / 1000 (o_du_low.cpp), so x100 gives ns.
+LEAF_SCALE: dict[str, float] = {
+    "du.phy.dl.precoding_layer_mapping.latency_avg_ns": 100.0,
+}
+
+#: The PDSCH precoder's rates for 1..4 layers, MRE/s: one row per layer.
+_LAYER_RATES = "throughput_per_nof_layers_mresps"
+
+#: OCUDU executor metrics, one executor per message: field -> (suffix, unit,
+#: scale). Its latencies are us; ``cpu_load`` is task time x 100 / wall time.
+EXEC_FIELDS: dict[str, tuple[str, str, float]] = {
+    "nof_executes": ("executes", "count", 1.0),
+    "nof_defers": ("defers", "count", 1.0),
+    "enqueue_avg": ("enqueue_latency_avg_ns", "ns", 1000.0),
+    "enqueue_max": ("enqueue_latency_max_ns", "ns", 1000.0),
+    "task_avg": ("task_duration_avg_ns", "ns", 1000.0),
+    "task_max": ("task_duration_max_ns", "ns", 1000.0),
+    "cpu_load": ("cpu_load", "%", 1.0),
+    "nof_vol_ctxt_switch": ("vol_ctx_switches", "count", 1.0),
+    "nof_invol_ctxt_switch": ("invol_ctx_switches", "count", 1.0),
+}
+
+#: OCUDU process resource usage: field -> (suffix, unit, scale). CPU is
+#: (user + system time) / wall time x 100, so one busy core is 100;
+#: ``mem_total_mb`` is the RSS in MiB.
+APP_FIELDS: dict[str, tuple[str, str, float]] = {
+    "cpu_usage_percent": ("cpu_usage", "%", 1.0),
+    "mem_total_mb": ("mem_rss_bytes", "byte", 1_048_576.0),
+    "mem_usage_percent": ("mem_usage", "%", 1.0),
+    "power_consumption_watts": ("power_w", "W", 1.0),
+}
+
+#: OCUDU buffer pool: field -> (suffix, unit, scale).
+BUFFER_POOL_FIELDS: dict[str, tuple[str, str, float]] = {
+    "central_cache_size": ("central_cache_segments", "count", 1.0),
+}
+
+#: CU-CP, per AMF (``cu-cp.ngaps.ngap[]``): path below the entry -> suffix.
+NGAP_FIELDS: dict[str, str] = {
+    "pdu_session_management.nof_pdu_sessions_requested_to_setup": "pdu_sessions_requested",
+    "pdu_session_management.nof_pdu_sessions_successfully_setup": "pdu_sessions_setup",
+    "pdu_session_management.nof_pdu_sessions_failed_to_setup": "pdu_sessions_failed",
+    "paging_measurement.nof_cn_initiated_paging_requests": "paging_requests",
+}
+
+#: CU-CP RRC, per DU (``cu-cp.rrcs.du[]``): path below the entry -> suffix.
+RRC_FIELDS: dict[str, str] = {
+    "rrc_connection_number.mean_nof_rrc_connections": "connections_mean",
+    "rrc_connection_number.max_nof_rrc_connections": "connections_max",
+    "rrc_connection_number.mean_nof_inactive_rrc_connections": "inactive_connections_mean",
+    "rrc_connection_number.max_nof_inactive_rrc_connections": "inactive_connections_max",
+    "rrc_connection_establishment.attempted_rrc_connection_establishments": (
+        "establishments_attempted"
+    ),
+    "rrc_connection_establishment.successful_rrc_connection_establishments": (
+        "establishments_successful"
+    ),
+    "rrc_connection_reestablishment.attempted_rrc_connection_reestablishments": (
+        "reestablishments_attempted"
+    ),
+    "rrc_connection_reestablishment.successful_rrc_connection_reestablishments_with_ue_context": (
+        "reestablishments_successful_with_ue_context"
+    ),
+    "rrc_connection_reestablishment"
+    ".successful_rrc_connection_reestablishments_without_ue_context": (
+        "reestablishments_successful_without_ue_context"
+    ),
+    "rrc_connection_resume.attempted_rrc_connection_resumes": "resumes_attempted",
+    "rrc_connection_resume.successful_rrc_connection_resumes": "resumes_successful",
+    "rrc_connection_resume.successful_rrc_connection_resumes_with_fallback": (
+        "resumes_successful_with_fallback"
+    ),
+    "rrc_connection_resume.rrc_connection_resumes_followed_by_network_release": (
+        "resumes_followed_by_network_release"
+    ),
+    "rrc_connection_resume.attempted_rrc_connection_resumes_followed_by_rrc_setup": (
+        "resumes_followed_by_rrc_setup"
+    ),
+}
+
+#: What each count of an RRC resume counter is for. OCUDU 26.10 has no JSON
+#: writer for ``rrc_connection_resume_counter_with_cause``, so nlohmann writes
+#: it as its bare ``std::array<unsigned, 11>``: index i is ``resume_cause_t`` i
+#: (rrc_metrics.h, ran/cause/common.h).
+RESUME_CAUSES: tuple[str, ...] = (
+    "emergency",
+    "high_prio_access",
+    "mt_access",
+    "mo_sig",
+    "mo_data",
+    "mo_voice_call",
+    "mo_video_call",
+    "mo_sms",
+    "rna_upd",
+    "mps_prio_access",
+    "mcs_prio_access",
+)
+
+#: CU-CP mobility totals: (group in ``cu-cp``, field) -> metric.
+CU_CP_TOTALS: dict[tuple[str, str], str] = {
+    ("ngaps", "nof_handover_preparations_requested"): "cu.cp.ho_preparations_requested",
+    ("ngaps", "nof_successful_handover_preparations"): "cu.cp.ho_preparations_successful",
+    ("rrcs", "nof_handover_executions_requested"): "cu.cp.ho_executions_requested",
+    ("rrcs", "nof_successful_handover_executions"): "cu.cp.ho_executions_successful",
+}
+
+
+def _tree_rows(obj: dict, path: str, out: list[tuple[str, float, str]]) -> None:
+    """Rows for a nested OCUDU metrics object (``du_low``, ``cu-up.<layer>``):
+    the metric is ``path`` plus the JSON path below it, dot-joined, with the
+    leaf named by :data:`LEAF`; an unknown numeric leaf is ``<path>.raw.<key>``."""
+    for key, raw in obj.items():
+        if key in _IDENTITY:
+            continue
+        nums = _numbers(raw)
+        n = _number(raw)
+        if isinstance(raw, dict):
+            _tree_rows(raw, f"{path}.{key}", out)
+        elif nums is not None:
+            if key == _LAYER_RATES:
+                for i, x in enumerate(nums):
+                    out.append((f"{path}.throughput_{i + 1}layer_reps", x * 1e6, "RE/s"))
+            else:
+                out.append((f"{path}.raw.{key}_mean", sum(nums) / len(nums), ""))
+        elif n is not None:
+            if key in LEAF:
+                suffix, unit, scale = LEAF[key]
+                metric = f"{path}.{suffix}"
+                scale = LEAF_SCALE.get(metric, scale)
+            else:
+                metric, unit, scale = f"{path}.raw.{key}", "", 1.0
+            out.append((metric, n * scale, unit))
+
+
+def _flat_rows(
+    obj: dict,
+    prefix: str,
+    table: dict[str, tuple[str, str, float]],
+    out: list[tuple[str, float, str]],
+) -> None:
+    """Rows for a flat OCUDU object: a known field is ``<prefix>.<suffix>``,
+    scaled; another number ``<prefix>.raw.<field>``."""
+    for key, raw in obj.items():
+        n = _number(raw)
+        if n is None or key in _IDENTITY:
+            continue
+        suffix, unit, scale = table.get(key, (f"raw.{key}", "", 1.0))
+        out.append((f"{prefix}.{suffix}", n * scale, unit))
+
+
+def _counter_rows(
+    metric: str, raw: Any, causes: tuple[str, ...], out: list[tuple[str, float, str]]
+) -> None:
+    """A CU-CP counter: a number, or counts by cause, which give their total
+    under ``metric`` and each non-zero cause under ``<metric>.<cause>``. The
+    counts come as OCUDU's ``{cause: count}`` object, or as a bare list whose
+    index i is the cause ``causes[i]`` (else ``cause<i>``)."""
+    if isinstance(raw, dict):
+        by_cause = [(_label(str(cause)), v) for cause, v in raw.items()]
+    elif isinstance(raw, list):
+        by_cause = [(causes[i] if i < len(causes) else f"cause{i}", v) for i, v in enumerate(raw)]
+    else:
+        n = _number(raw)
+        if n is not None:
+            out.append((metric, n, "count"))
+        return
+    total = 0.0
+    for cause, v in by_cause:
+        n = _number(v)
+        if n is None:
+            continue
+        total += n
+        if n != 0.0:
+            out.append((f"{metric}.{cause}", n, "count"))
+    out.append((metric, total, "count"))
+
+
+def _entry_rows(
+    obj: dict,
+    path: str,
+    prefix: str,
+    table: dict[str, str],
+    causes: tuple[str, ...],
+    out: list[tuple[str, float, str]],
+) -> None:
+    """Rows for one CU-CP list entry (an AMF or a DU). ``table`` names the
+    known paths, dot-joined below the entry; another number is
+    ``<prefix>.raw.<path>``. ``causes`` names the counts of a counter that
+    comes as a list."""
+    for key, raw in obj.items():
+        here = f"{path}.{key}" if path else key
+        n = _number(raw)
+        if here in table:
+            _counter_rows(f"{prefix}.{table[here]}", raw, causes, out)
+        elif isinstance(raw, dict):
+            _entry_rows(raw, here, prefix, table, causes, out)
+        elif n is not None and key not in _IDENTITY:
+            out.append((f"{prefix}.raw.{here}", n, ""))
+
+
+def _cu_cp_rows(cucp: dict, out: list[tuple[str, float, str]]) -> None:
+    """Rows for OCUDU's ``cu-cp`` message: per AMF, per DU, and the mobility
+    totals."""
+    for group, raw in cucp.items():
+        if not isinstance(raw, dict):
+            n = _number(raw)
+            if n is not None:
+                out.append((f"cu.cp.raw.{group}", n, ""))
+            continue
+        for field, v in raw.items():
+            if group == "ngaps" and field == "ngap" and isinstance(v, list):
+                for i, amf in enumerate(v):
+                    if not isinstance(amf, dict):
+                        continue
+                    amf_name = amf.get("amf_name")
+                    name = _label(amf_name) if isinstance(amf_name, str) and amf_name else f"amf{i}"
+                    _entry_rows(amf, "", f"cu.cp.ngap.{name}", NGAP_FIELDS, (), out)
+            elif group == "rrcs" and field == "du" and isinstance(v, list):
+                for i, du in enumerate(v):
+                    if not isinstance(du, dict):
+                        continue
+                    du_id = _number(du.get("gnb_du_id"))
+                    prefix = f"cu.cp.rrc.du{int(du_id) if du_id is not None else i}"
+                    _entry_rows(du, "", prefix, RRC_FIELDS, RESUME_CAUSES, out)
+            else:
+                n = _number(v)
+                if n is None:
+                    continue
+                known = CU_CP_TOTALS.get((group, field))
+                if known is not None:
+                    out.append((known, n, "count"))
+                else:
+                    out.append((f"cu.cp.raw.{group}.{field}", n, ""))
+
+
+def _objects(v: Any) -> list[dict]:
+    """An object, or each object of a list."""
+    if isinstance(v, dict):
+        return [v]
+    if isinstance(v, list):
+        return [x for x in v if isinstance(x, dict)]
+    return []
 
 
 class UeIndex(dict):
@@ -263,7 +597,7 @@ def _pci(obj: dict, default: str = "") -> str:
 
 
 def normalise_json(report: dict, ue_index: UeIndex | None = None) -> list[RanSample]:
-    """One srsRAN JSON metrics report -> rows. ``recv_ns`` is left 0.
+    """One srsRAN / OCUDU JSON metrics report -> rows. ``recv_ns`` is left 0.
 
     ``ue_index`` carries the DU UE index -> RNTI mapping from one report to the
     next (OCUDU's RLC messages name only the index); it is updated in place.
@@ -337,6 +671,30 @@ def normalise_json(report: dict, ue_index: UeIndex | None = None) -> list[RanSam
                     continue
                 suffix, unit, scale = MAC_FIELDS.get(key, (f"raw.{key}", "", 1.0))
                 add(cell, "", f"cell.mac.{direction}_{suffix}", n * scale, unit, ts)
+
+    # OCUDU: one DU, CU or process per message, so no cell and no UE.
+    other: list[tuple[str, float, str]] = []
+    if isinstance(report.get("du_low"), dict):
+        _tree_rows(report["du_low"], "du.phy", other)
+    if isinstance(report.get("cu-up"), dict):
+        for layer, raw in report["cu-up"].items():
+            n = _number(raw)
+            if isinstance(raw, dict):
+                _tree_rows(raw, f"cu.up.{layer}", other)
+            elif n is not None:
+                other.append((f"cu.up.raw.{layer}", n, ""))
+    if isinstance(report.get("cu-cp"), dict):
+        _cu_cp_rows(report["cu-cp"], other)
+    for e in _objects(report.get("executor_metrics")):
+        exec_name = e.get("name")
+        name = _label(exec_name) if isinstance(exec_name, str) and exec_name else "unnamed"
+        _flat_rows(e, f"app.exec.{name}", EXEC_FIELDS, other)
+    for e in _objects(report.get("app_resource_usage")):
+        _flat_rows(e, "app", APP_FIELDS, other)
+    for e in _objects(report.get("buffer_pool")):
+        _flat_rows(e, "app.buffer_pool", BUFFER_POOL_FIELDS, other)
+    for metric, value, unit in other:
+        add("", "", metric, value, unit, ts)
 
     rows.sort(key=lambda r: (r.cell, r.ue, r.metric))
     return rows

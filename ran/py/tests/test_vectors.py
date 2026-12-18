@@ -94,6 +94,25 @@ def test_the_ocudu_capture_reaches_canonical_delay_names():
     assert "cell.failed_ul_pdcch_allocs" in metrics
 
 
+def test_the_ocudu_capture_is_fully_mapped():
+    """Every field the OCUDU 26.10 lab capture carries has a canonical name and
+    a unit: nothing falls through to a raw name or to unit ""."""
+    path = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "collector"
+        / "testdata"
+        / "srsran_26.10.0.lab.jsonl"
+    )
+    index, units = UeIndex(), {}
+    for line in path.read_text().splitlines():
+        if line.strip():
+            for r in normalise_json(json.loads(line), index):
+                units[r.metric] = r.unit
+    assert units
+    assert sorted(m for m in units if "raw." in m) == []
+    assert sorted(m for m, unit in units.items() if not unit) == []
+
+
 def test_the_ocudu_capture_yields_rlc_and_mac_rows_under_the_rnti():
     """As the collector reads it: one UE index across the stream."""
     path = (
