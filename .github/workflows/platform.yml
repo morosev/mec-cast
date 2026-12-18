@@ -113,13 +113,16 @@ jobs:
         with:
           python-version: "3.8"
       - run: pip install pytest "websockets>=12,<14" ruff
-      - run: ruff check ran/py ran/xapp && ruff format --check ran/py ran/xapp
+      - run: ruff check ran/py ran/xapp ran/trace && ruff format --check ran/py ran/xapp ran/trace
       # The normaliser against ran/schema/vectors.json, and tools/ran_join.py.
       - run: pytest -q
         working-directory: ran/py
       # The xApp, including against ran-sim's E2 feed in-process.
       - run: pytest -q
         working-directory: ran/xapp
+      # The Python packet fingerprint against the vectors pkt-tap's Rust tests
+      # read too (ran/trace/fingerprint_vectors.json).
+      - run: python ran/trace/fingerprint.py
 
   ros:
     runs-on: ubuntu-latest

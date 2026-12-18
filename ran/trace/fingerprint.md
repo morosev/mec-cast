@@ -192,7 +192,7 @@ their IP, UDP and TCP headers, fragments included, as intended.
 
 | Where | What |
 |---|---|
-| `ran/pkt-tap/src/fingerprint.rs` | Rust, in every tap. `tests/fingerprint_vectors.rs` checks the vectors. |
+| `ran/pkt-tap/src/fingerprint.rs` | Rust, in every tap. `ran/pkt-tap/tests/fingerprint_vectors.rs` checks the vectors. |
 | `ran/trace/fingerprint.py` | Python reference, standard library only. `python3 ran/trace/fingerprint.py` checks the vectors. |
 | CU-UP (planned) | C++, in the PDCP layer of the OCUDU fork |
 
