@@ -109,6 +109,9 @@ DEFAULT_ROLES: tuple[RoleSpec, ...] = (
     # Packet taps, one per vantage point: never required, and as many per zone
     # as the path has sites to watch.
     RoleSpec(NodeType.PKT, required=False, absence=None),
+    # trace-join serves every zone from the infra host; WF_JOIN_ABSENT says
+    # when a run has taps but no joiner, so the role itself stays silent.
+    RoleSpec(NodeType.JOIN, required=False, absence=None),
     RoleSpec(NodeType.RELAY, required=True, absence="error", min_per_zone=1, max_per_zone=1),
     RoleSpec(NodeType.SENDER, required=True, absence="error", min_per_zone=1),
     RoleSpec(NodeType.RECEIVER, required=True, absence="error", min_per_zone=1),

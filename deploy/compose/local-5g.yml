@@ -291,10 +291,13 @@ services:
     image: mec-cast-ran
     profiles: ["trace"]
     entrypoint: ["/usr/local/bin/trace-join", "serve"]
+    # A stable node id, join-infra-local-0, not the container's id.
+    hostname: infra-local
     environment:
       RUNS_DIR: /runs
       LOGGING_URL: http://logging:8000
       TRACE_UE_SITE: ue
+      ADMIN_URL: ws://admin:8099/ws/node
     ports:
       - "55620:55620/udp"
     volumes:

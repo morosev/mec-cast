@@ -597,3 +597,85 @@ class TestTraceRecords:
         registry = Registry()
         self._collector(registry, {"datagrams": 3}, {"datagrams": 9})
         assert "WF_TRACE_LOSS" not in codes(registry, make_run())
+
+
+class TestTraceJoin:
+    RUN = "0190d1f2-0000-7000-8000-000000000000"
+
+    def _fleet(self, join_status: dict | None, join_before: dict | None = None) -> Registry:
+        """A UE tap and a DU collector recording, and trace-join if given."""
+        registry = Registry()
+        join(registry, NodeType.PKT, "ue01", counters={"recorded": 10}, params={"site": "ue"})
+        join(registry, NodeType.DU, "du01", counters={"datagrams": 1, "trace_records": 10})
+        if join_status is not None:
+            join(registry, NodeType.JOIN, "infra01", counters=join_before or {}, params={})
+        registry.snapshot_counters()
+        registry.on_status(
+            "pkt-ue01-0",
+            StatusPayload(
+                node_type=NodeType.PKT,
+                state=NodeState.RUNNING,
+                run_id=self.RUN,
+                counters={"recorded": 900},
+                params={"site": "ue"},
+            ),
+        )
+        registry.on_status(
+            "du-du01-0",
+            StatusPayload(
+                node_type=NodeType.DU,
+                state=NodeState.RUNNING,
+                run_id=self.RUN,
+                counters={"datagrams": 2, "trace_records": 800},
+            ),
+        )
+        if join_status is not None:
+            registry.on_status(
+                "join-infra01-0",
+                StatusPayload(
+                    node_type=NodeType.JOIN,
+                    state=NodeState.RUNNING,
+                    run_id=self.RUN,
+                    counters=join_status["counters"],
+                    params={"sources": join_status["sources"]},
+                ),
+            )
+        return registry
+
+    def _found(self, registry: Registry) -> dict:
+        return {f.code: f for f in diagnose(registry, make_run())}
+
+    def test_trace_rows_with_no_joiner_are_reported(self):
+        found = self._found(self._fleet(None))
+        assert "WF_JOIN_ABSENT" in found
+        assert "pkt-ue01-0" in found["WF_JOIN_ABSENT"].message
+
+    def test_a_source_that_sends_nothing_is_named(self):
+        found = self._found(
+            self._fleet({"sources": ["du-du01"], "counters": {"rows_lost": 0}}, {"rows_lost": 0})
+        )
+        assert "WF_JOIN_NO_ROWS" in found
+        assert "pkt-ue01-0" in found["WF_JOIN_NO_ROWS"].message
+        assert "du-du01-0" not in found["WF_JOIN_NO_ROWS"].message
+
+    def test_lost_rows_and_a_low_join_rate_are_reported(self):
+        counters = {"rows_lost": 3, "with_cu": 1000, "with_cu_tap": 990, "with_cu_du": 400}
+        found = self._found(
+            self._fleet({"sources": ["pkt-ue", "du-du01"], "counters": counters}, {"rows_lost": 0})
+        )
+        assert "WF_JOIN_LOSS" in found
+        assert "WF_JOIN_LOW" in found
+        assert "40% joined the DU's rows" in found["WF_JOIN_LOW"].message
+        assert "a tap" not in found["WF_JOIN_LOW"].message
+
+    def test_a_joiner_that_joins_everything_is_quiet(self):
+        counters = {"rows_lost": 0, "with_cu": 1000, "with_cu_tap": 995, "with_cu_du": 985}
+        found = self._found(
+            self._fleet({"sources": ["pkt-ue", "du-du01"], "counters": counters}, {"rows_lost": 0})
+        )
+        assert not {c for c in found if c.startswith("WF_JOIN")}
+
+    def test_too_few_packets_say_nothing_yet(self):
+        counters = {"with_cu": 100, "with_cu_tap": 0, "with_cu_du": 0}
+        found = self._found(self._fleet({"sources": ["pkt-ue", "du-du01"], "counters": counters}))
+        assert "WF_JOIN_LOW" not in found

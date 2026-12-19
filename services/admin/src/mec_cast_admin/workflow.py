@@ -127,6 +127,120 @@ def _rising(record: NodeRecord, key: str) -> bool | None:
     return now > before
 
 
+#: Below this many packets through the CU-UP a join rate says nothing yet.
+JOIN_MIN_PACKETS = 500
+#: The share of the CU-UP's packets that a tap, or the DU's rows, should cover.
+JOIN_MIN_RATE = 0.9
+
+
+def _join_findings(
+    run: Run | None,
+    taps: list[NodeRecord],
+    collectors: list[NodeRecord],
+    joiners: list[NodeRecord],
+) -> list[Finding]:
+    """trace-join's findings: rows that do not reach it, or do not join.
+
+    A source counts as sending when its own counter rises: a tap's
+    `recorded`, a collector's `trace_records`. trace-join names the run's
+    sources `pkt-<site>`, `du-<host>` and `cu-<host>`.
+    """
+    run_id = run.run_id if run is not None else None
+    if run_id is None:
+        return []
+    sending_taps = [
+        t
+        for t in taps
+        if t.state == NodeState.RUNNING and t.run_id == run_id and _rising(t, "recorded")
+    ]
+    sending_ran = [
+        c for c in collectors if c.state == NodeState.RUNNING and _rising(c, "trace_records")
+    ]
+    if not sending_taps and not sending_ran:
+        return []
+    joining = [j for j in joiners if j.state == NodeState.RUNNING and j.run_id == run_id]
+    if not joining:
+        names = ", ".join(r.node_id for r in sending_taps + sending_ran)
+        return [
+            Finding(
+                "WF_JOIN_ABSENT",
+                "warn",
+                (sending_taps + sending_ran)[0].node_id,
+                f"{names} record trace rows, but no trace-join takes part in the run: "
+                "no live path delays.",
+                "Start trace-join on the infra host (deploy/lab/compose.infra.yml, "
+                "`trace-join`; locally the compose profile trace) with ADMIN_URL set. "
+                "The run's files can still be joined afterwards: "
+                "`trace-join runs/<run_id>`.",
+            )
+        ]
+    findings: list[Finding] = []
+    for j in joining:
+        sources = set((j.params or {}).get("sources") or [])
+        missing = [
+            t.node_id for t in sending_taps if f"pkt-{(t.params or {}).get('site')}" not in sources
+        ] + [
+            c.node_id
+            for c in sending_ran
+            if not any(s.startswith(f"{c.node_type.value}-") for s in sources)
+        ]
+        # The first rows reach trace-join a moment after the source records
+        # them: judge only once it has some from somewhere.
+        if missing and sources:
+            findings.append(
+                Finding(
+                    "WF_JOIN_NO_ROWS",
+                    "warn",
+                    j.node_id,
+                    f"{j.node_id} gets no rows from {', '.join(missing)}, which "
+                    f"{'is' if len(missing) == 1 else 'are'} recording. Their packets "
+                    "are left out of the live path delays.",
+                    "Set TRACE_JOIN_ADDR on each to the infra host (the lab's compose "
+                    "defaults it to INFRA_HOST) and let UDP 55620 through to it.",
+                )
+            )
+        if _rising(j, "rows_lost"):
+            findings.append(
+                Finding(
+                    "WF_JOIN_LOSS",
+                    "warn",
+                    j.node_id,
+                    f"{j.node_id} is losing rows on the way to it: "
+                    f"{j.counters.get('rows_lost')} datagrams so far in this run.",
+                    "UDP 55620 drops between the hosts and trace-join, or its host cannot "
+                    "keep up. The run's own files are complete: join them afterwards "
+                    "(`trace-join runs/<run_id>`).",
+                )
+            )
+        c = j.counters
+        with_cu = c.get("with_cu", 0)
+        if with_cu < JOIN_MIN_PACKETS:
+            continue
+        low = []
+        if any(s.startswith("pkt-") for s in sources):
+            low.append(("a tap", c.get("with_cu_tap", 0) / with_cu))
+        if any(s.startswith("du-") for s in sources):
+            low.append(("the DU's rows", c.get("with_cu_du", 0) / with_cu))
+        low = [(what, rate) for what, rate in low if rate < JOIN_MIN_RATE]
+        if low:
+            findings.append(
+                Finding(
+                    "WF_JOIN_LOW",
+                    "warn",
+                    j.node_id,
+                    f"Of {with_cu} packets through the CU-UP, "
+                    + ", ".join(f"{rate:.0%} joined {what}" for what, rate in low)
+                    + ".",
+                    "To a tap: the fingerprints differ when GRO/LRO/TSO/GSO merge or split "
+                    "packets at the tap (ethtool -K <if> gro off lro off tso off gso off), "
+                    "or when TRACE_FILTER leaves the run's traffic out. To the DU: the PDCP "
+                    "SN length differs (the CU's qos[].pdcp.sn), or the DU's rows end "
+                    "incomplete (trace_pdus_incomplete) when its exporter drops records.",
+                )
+            )
+    return findings
+
+
 #: Message and remedy for each role whose absence is worth reporting. Kept
 #: out of the spec because these are operator documentation — they name
 #: commands and make targets, and doc-sync checks them (see the module note).
@@ -216,6 +330,7 @@ def diagnose(
     dus = [r for r in online if r.node_type == NodeType.DU]
     xapps = [r for r in online if r.node_type == NodeType.XAPP]
     taps = [r for r in online if r.node_type == NodeType.PKT]
+    joiners = [r for r in online if r.node_type == NodeType.JOIN]
     renderers = [r for r in online if r.node_type == NodeType.RENDER]
 
     run_is_active = run is not None and run.state in {
@@ -805,6 +920,9 @@ def diagnose(
                     zone=zone_of(tap),
                 )
             )
+
+    # --- trace-join ---------------------------------------------------------
+    findings.extend(_join_findings(run, taps, ran_collectors, joiners))
 
     # --- the E2 xApp -------------------------------------------------------
     for xapp in xapps:

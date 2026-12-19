@@ -9,8 +9,8 @@ description = "Joins the packet taps' rows with the DU's and CU-UP's trace into 
 [dependencies]
 # The trace decoder and the DU's PDU reassembly: one implementation, the collector's.
 ran-collector = { path = "../collector", default-features = false }
-# The rows' wire form (rows.rs) only.
-mec-cast-telemetry = { path = "../../telemetry", default-features = false }
+# The rows' wire form (rows.rs), and the admin client (ADMIN_URL).
+mec-cast-telemetry = { path = "../../telemetry", default-features = false, features = ["admin"] }
 libc = "0.2"
 serde_json = "1"
 ureq = "2"

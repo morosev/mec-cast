@@ -127,17 +127,24 @@ services:
         VCS_REF: ${VCS_REF:-unknown}
         VERSION: ${VERSION:-unknown}
     entrypoint: ["/usr/local/bin/trace-join", "serve"]
+    # A stable node id, join-infra-0, not the container's id.
+    hostname: infra
     environment:
       RUNS_DIR: /runs
       LOGGING_URL: http://logging:8000
       # The UE tap's TRACE_SITE.
       TRACE_UE_SITE: ${TRACE_UE_SITE:-ue}
+      # The node join-<host>-0: each run's sources and join rates, and the
+      # WF_JOIN_* findings.
+      ADMIN_URL: ws://admin:8099/ws/node
+      VCS_REF: ${VCS_REF:-}
     ports:
       - "55620:55620/udp"
     volumes:
       - ../../runs:/runs
     depends_on:
       - logging
+      - admin
     restart: unless-stopped
 
 volumes:

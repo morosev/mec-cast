@@ -9,6 +9,8 @@
 //!   RUNS_DIR            base output directory (default "runs")
 //!   LOGGING_URL         logging service; omit to write the run files only
 //!   TRACE_UE_SITE       the UE tap's TRACE_SITE (default "ue")
+//!   ADMIN_URL           the admin service: node join-<host>-0, its status the
+//!                       admin's run's sources and join counts (optional)
 //!
 //! Reads a run folder (the taps' `pkt-*/packets.csv`, `ran-du/trace.rtr`,
 //! `ran-cu/trace.rtr`), joins them, and writes `RUN_DIR/trace-join/`:
@@ -54,6 +56,8 @@ fn serve() -> io::Result<()> {
     if let Some(v) = env("TRACE_UE_SITE") {
         cfg.ue_site = v;
     }
+    cfg.admin_url = env("ADMIN_URL");
+    cfg.host = host_name();
     static STOP: AtomicBool = AtomicBool::new(false);
     extern "C" fn on_signal(_: libc::c_int) {
         STOP.store(true, Ordering::SeqCst);
@@ -221,4 +225,14 @@ fn summary(journeys: &[Journey], ue_packets: &[u64; 2]) {
             );
         }
     }
+}
+
+/// This machine's name, for the admin's node id.
+fn host_name() -> String {
+    std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .unwrap_or_else(|| "unknown".into())
 }

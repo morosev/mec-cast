@@ -43,6 +43,15 @@ A packet is let go 3 s after its newest row (the DU's downlink rows come
 | `RUNS_DIR` | `runs` | |
 | `LOGGING_URL` | none | Omit to write the run files only |
 | `TRACE_UE_SITE` | `ue` | The UE tap's `TRACE_SITE` |
+| `ADMIN_URL` | none | The admin service: node `join-<host>-0` |
+
+Under the admin it takes part in every run, as node type `join`. It joins
+whatever rows arrive; the run the admin started is the one its status
+reports: the sources sending (`params.sources`) and integer counters, among
+them `rows_lost`, `with_cu` (packets the CU-UP saw), `with_cu_tap` and
+`with_cu_du` (of those, the ones a tap or the DU's rows covered). The admin
+raises `WF_JOIN_ABSENT`, `WF_JOIN_NO_ROWS`, `WF_JOIN_LOSS` and `WF_JOIN_LOW`
+from them ([admin service](../../docs/operations/admin-service.md)).
 
 ```bash
 cargo run --release -p trace-join -- serve

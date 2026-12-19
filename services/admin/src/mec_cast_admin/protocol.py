@@ -52,6 +52,10 @@ class NodeType(StrEnum):
     #: site, so a host may run several; its node id names the site,
     #: `pkt-<host>-<site>`.
     PKT = "pkt"
+    #: trace-join (ran/trace-join) on the infra host: joins the taps' and the
+    #: DU's and CU's trace rows per run, live. Its status is the admin's run's
+    #: sources (params.sources) and join counts.
+    JOIN = "join"
 
 
 #: The node types that run a ROS middleware session -- Zenoh or Fast DDS
@@ -81,6 +85,7 @@ NODE_PROFILE: dict[NodeType, str | None] = {
     NodeType.CU: None,
     NodeType.XAPP: None,
     NodeType.PKT: None,
+    NodeType.JOIN: None,
 }
 
 

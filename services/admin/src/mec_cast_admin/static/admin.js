@@ -253,7 +253,7 @@ function roleChips(run, nodes, topology) {
     { role: 'client', required: true }, { role: 'edge', required: true },
     { role: 'du', required: false }, { role: 'cu', required: false },
     { role: 'render', required: false }, { role: 'xapp', required: false },
-    { role: 'pkt', required: false },
+    { role: 'pkt', required: false }, { role: 'join', required: false },
   ]).filter((r) => !r.profile || r.profile === (run.profile || 'robotics'));
   const participants = Object.values(run.participants || {});
   const counts = {};

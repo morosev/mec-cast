@@ -64,7 +64,7 @@ any run (clocks, versions, logging, the topology); each finding carries the
 | `#` | Monotonic run number, for talking about a run out loud |
 | Run | Last eight characters of the id; click to copy the whole thing |
 | Status | The state machine's current state |
-| Participants | the counts of the run's roles -- client / edge / du / cu / render / xapp / pkt for a robotics run, relay / sender / receiver / du / cu / xapp / pkt for a media run -- red when a *required* role is missing |
+| Participants | the counts of the run's roles -- client / edge / du / cu / render / xapp / pkt / join for a robotics run, relay / sender / receiver / du / cu / xapp / pkt / join for a media run -- red when a *required* role is missing |
 | Started | When the run began. **Rows are ordered newest first by this**, not by id |
 | Findings | Count of errors currently detected for the active run |
 
@@ -182,6 +182,10 @@ nothing.
 | `WF_DU_SILENT`, `WF_CU_SILENT` | The collector is listening (UDP or WebSocket) but its DU (or CU) is sending nothing |
 | `WF_PKT_DROPS` | A packet tap is losing rows during a run: the kernel dropped packets (`kernel_drops`) or the run files failed (`write_errors`). Lost packets cannot be joined to the other taps |
 | `WF_PKT_SILENT` | A packet tap is recording but its interface carries no packets: the wrong `TRACE_IFACE`, or the wrong network namespace |
+| `WF_JOIN_ABSENT` | Taps or the DU's or CU's collector record trace rows during a run, but no trace-join takes part: no live path delays |
+| `WF_JOIN_NO_ROWS` | trace-join gets no rows from a tap or collector that is recording: `TRACE_JOIN_ADDR` unset, or UDP 55620 blocked |
+| `WF_JOIN_LOSS` | Rows are lost on the way to trace-join (`rows_lost` rising) |
+| `WF_JOIN_LOW` | After 500 packets through the CU-UP, fewer than 90 % joined a tap or the DU's rows: offloads at a tap, the filter, or a PDCP SN length mismatch |
 | `WF_TRACE_LOSS` | A DU or CU collector is losing the fork's trace records during a run: the exporter's queues overflowed (`trace_exporter_dropped`), datagrams were lost on the way (`trace_lost`), some failed to decode (`trace_malformed`), or `trace.rtr` failed to write (`trace_write_errors`) |
 | `WF_XAPP_NO_E2` | The E2 xApp is up but the RIC has no E2 node connected |
 | `WF_KPM_SILENT` | The xApp is subscribed but no KPM indications arrive |

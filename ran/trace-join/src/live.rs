@@ -36,6 +36,9 @@ pub struct LiveConfig {
     pub settle: Duration,
     pub window: Duration,
     pub idle_end: Duration,
+    /// The admin service (ADR-0007); None: no control plane.
+    pub admin_url: Option<String>,
+    pub host: String,
 }
 
 impl Default for LiveConfig {
@@ -48,6 +51,8 @@ impl Default for LiveConfig {
             settle: Duration::from_secs(3),
             window: Duration::from_secs(1),
             idle_end: Duration::from_secs(10),
+            admin_url: None,
+            host: "unknown".into(),
         }
     }
 }
@@ -71,6 +76,11 @@ pub struct RunStats {
     pub windows: u64,
     pub posted: u64,
     pub post_failures: u64,
+    /// Packets the CU-UP saw; of those, the ones a tap saw too, and the ones
+    /// the DU's rows covered: the join rates the admin judges.
+    pub with_cu: u64,
+    pub with_cu_tap: u64,
+    pub with_cu_du: u64,
 }
 
 struct Outputs {
@@ -209,6 +219,16 @@ impl Run {
             self.windows.poll(&mut windows);
         }
         self.stats.journeys += journeys.len() as u64;
+        for j in &journeys {
+            if j.at(Stage::CuRx).is_some() {
+                self.stats.with_cu += 1;
+                let tapped = [Stage::Ue, Stage::F1u, Stage::N3, Stage::N6]
+                    .iter()
+                    .any(|s| j.at(*s).is_some());
+                self.stats.with_cu_tap += u64::from(tapped);
+                self.stats.with_cu_du += u64::from(j.du.is_some());
+            }
+        }
         self.stats.frames += frames.len() as u64;
         self.stats.windows += windows.len() as u64;
         if let Some(out) = self.out.as_mut() {
@@ -427,6 +447,154 @@ impl Poster {
     }
 }
 
+/// A run's counters as the admin takes them: integers only.
+pub fn counters(s: &RunStats, j: &crate::JoinStats) -> Value {
+    let sum = |f: fn(&SourceStats) -> u64| s.sources.values().map(f).sum::<u64>();
+    json!({
+        "datagrams": sum(|v| v.datagrams),
+        "rows": sum(|v| v.rows),
+        "rows_lost": sum(|v| v.lost),
+        "bad_rows": s.bad_rows,
+        "journeys": s.journeys,
+        "frames": s.frames,
+        "windows": s.windows,
+        "posted": s.posted,
+        "post_failures": s.post_failures,
+        "with_cu": s.with_cu,
+        "with_cu_tap": s.with_cu_tap,
+        "with_cu_du": s.with_cu_du,
+        "tap_rows": j.tap_rows,
+        "tap_no_fp": j.tap_no_fp,
+        "pdcp_rows": j.pdcp_rows,
+        "du_rows": j.du_rows,
+        "du_joined": j.du_joined,
+    })
+}
+
+const NODE_TYPE: &str = "join";
+const STATUS_EVERY: Duration = Duration::from_secs(2);
+/// Ended runs whose counters the admin may still ask for.
+const KEEP_ENDED: usize = 8;
+
+/// trace-join as an admin node. It joins whatever runs send it rows; the
+/// admin's run.start only names the run its status reports on.
+struct Control {
+    handle: mec_cast_telemetry::admin::AdminHandle,
+    commands: std::sync::mpsc::Receiver<mec_cast_telemetry::admin::Command>,
+    stop: std::sync::Arc<AtomicBool>,
+    run: Option<String>,
+    last_status: Instant,
+    ended: Vec<(String, Value, Vec<String>)>,
+}
+
+impl Control {
+    fn spawn(url: &str, host: &str) -> Control {
+        let cfg = mec_cast_telemetry::admin::AdminConfig::new(url, NODE_TYPE, host, 0);
+        eprintln!("[trace-join] admin at {url} as {}", cfg.node_id);
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let (handle, commands) =
+            mec_cast_telemetry::admin::spawn(cfg, std::sync::Arc::clone(&stop));
+        Control {
+            handle,
+            commands,
+            stop,
+            run: None,
+            last_status: Instant::now() - STATUS_EVERY,
+            ended: Vec::new(),
+        }
+    }
+
+    /// The admin's run's counters and sources: open, or ended lately.
+    fn of(&self, runs: &HashMap<String, Run>) -> (Value, Vec<String>) {
+        let Some(id) = &self.run else {
+            return (json!({}), Vec::new());
+        };
+        if let Some(r) = runs.get(id) {
+            let mut sources: Vec<String> = r.stats.sources.keys().cloned().collect();
+            sources.sort();
+            return (counters(&r.stats, &r.joiner.stats), sources);
+        }
+        self.ended
+            .iter()
+            .find(|(e, _, _)| e == id)
+            .map(|(_, c, s)| (c.clone(), s.clone()))
+            .unwrap_or_else(|| (json!({}), Vec::new()))
+    }
+
+    fn ended(&mut self, run: &Run) {
+        let mut sources: Vec<String> = run.stats.sources.keys().cloned().collect();
+        sources.sort();
+        self.ended.push((
+            run.id.clone(),
+            counters(&run.stats, &run.joiner.stats),
+            sources,
+        ));
+        if self.ended.len() > KEEP_ENDED {
+            self.ended.remove(0);
+        }
+    }
+
+    fn tick(&mut self, cfg: &LiveConfig, runs: &HashMap<String, Run>) {
+        use mec_cast_telemetry::admin::Command;
+        let mut report = json!({});
+        let mut send_now = false;
+        while let Ok(c) = self.commands.try_recv() {
+            send_now = true;
+            match c {
+                Command::Start { run_id } => {
+                    eprintln!("[trace-join] admin run {run_id}");
+                    self.handle.set_identity("running", Some(&run_id));
+                    self.run = Some(run_id);
+                }
+                Command::Stop => {
+                    // Rows still come for a few seconds; the run's files and
+                    // its summary entry follow when they stop.
+                    report = self.of(runs).0;
+                    self.handle.set_identity("idle", None);
+                    self.run = None;
+                }
+            }
+        }
+        if !send_now && self.last_status.elapsed() < STATUS_EVERY {
+            return;
+        }
+        self.last_status = Instant::now();
+        let (counters, sources) = self.of(runs);
+        let params = json!({
+            "listen": cfg.listen,
+            "logging": cfg.logging_url.is_some(),
+            "ue_site": cfg.ue_site,
+            "sources": sources,
+            "open_runs": runs.len(),
+            // The admin's manifest names each participant's directory from this.
+            "out_leaf": "trace-join",
+        });
+        let state = if self.run.is_some() {
+            "running"
+        } else {
+            "idle"
+        };
+        self.handle
+            .status(mec_cast_telemetry::admin::status_payload(
+                NODE_TYPE,
+                state,
+                self.run.as_deref(),
+                params,
+                Vec::new(),
+                counters,
+                report,
+            ));
+    }
+
+    fn shutdown(self, runs: &HashMap<String, Run>) {
+        let final_report = self.of(runs).0;
+        self.handle.goodbye(self.run.as_deref(), final_report);
+        self.stop.store(true, Ordering::SeqCst);
+        let r = self.handle.shutdown();
+        eprintln!("[trace-join] admin: {r:?}");
+    }
+}
+
 fn log_run(run: &Run, end: bool) {
     let s = &run.stats;
     let lost: u64 = s.sources.values().map(|v| v.lost).sum();
@@ -461,6 +629,10 @@ pub fn serve(cfg: &LiveConfig, stop: &AtomicBool) -> io::Result<()> {
     let mut buf = vec![0u8; 65_536];
     let (mut last_poll, mut last_log) = (Instant::now(), Instant::now());
     let mut strangers = 0u64;
+    let mut control = cfg
+        .admin_url
+        .as_deref()
+        .map(|u| Control::spawn(u, &cfg.host));
     loop {
         let stopping = stop.load(Ordering::SeqCst);
         if !stopping {
@@ -507,8 +679,14 @@ pub fn serve(cfg: &LiveConfig, stop: &AtomicBool) -> io::Result<()> {
             for id in ended {
                 if let Some(run) = runs.remove(&id) {
                     log_run(&run, true);
+                    if let Some(c) = control.as_mut() {
+                        c.ended(&run);
+                    }
                 }
             }
+        }
+        if let Some(c) = control.as_mut() {
+            c.tick(cfg, &runs);
         }
         if last_log.elapsed() >= Duration::from_secs(10) {
             last_log = Instant::now();
@@ -518,6 +696,9 @@ pub fn serve(cfg: &LiveConfig, stop: &AtomicBool) -> io::Result<()> {
             }
         }
         if stopping {
+            if let Some(c) = control {
+                c.shutdown(&runs);
+            }
             return Ok(());
         }
     }
@@ -645,6 +826,13 @@ mod tests {
             .unwrap()
             .iter()
             .any(|n| n["metric"] == "path.app-ue.p50_ns" && n["value"] == 1_000_000));
+
+        let c = counters(&run.stats, &run.joiner.stats);
+        assert_eq!(
+            (c["with_cu"].as_u64(), c["with_cu_tap"].as_u64()),
+            (Some(1), Some(1))
+        );
+        assert_eq!(c["rows_lost"], 2);
 
         let journeys = std::fs::read_to_string(dir.join("run-1/trace-join/journeys.csv")).unwrap();
         assert_eq!(journeys.lines().count(), 2);
