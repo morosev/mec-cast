@@ -97,6 +97,20 @@ own times do not join, so slots are matched on SFN, unwrapped. Exits 1 on any
 miss. On a local DDS run, 14 759 of 14 759 grants and 1 163 of 1 163
 HARQ-ACKs matched. Standard library only. Tested in `ran/py/tests`.
 
+## ran_grid.py — the DU's PRB × slot grid
+
+```bash
+python3 tools/ran_grid.py runs/<run_id>/trace-join/tbs.csv --at 12.5 --slots 200 --out grid.svg
+```
+
+Draws `tbs.csv` (the offline trace-join writes it; see the
+[collector README](../ran/collector/README.md)) as an SVG: slots across, PRBs
+up, uplink over downlink. Each transmission is a box coloured by what happened
+(new data through, a retransmission through, failed, no outcome) and labelled
+with its MCS; hovering shows its slot, RNTI, HARQ id, TBS and SDUs. `--at` is
+seconds after the file's first grant. Slots count across the SFN's 10.24 s
+wrap. Standard library only. Tested in `ran/py/tests`.
+
 ## lidar_dataset.py — a recorded lidar dataset into the replay format
 
 ```bash
