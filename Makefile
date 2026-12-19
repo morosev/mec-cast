@@ -185,12 +185,13 @@ test-admin: ## Admin control-plane tests + the node clients (ROS2, Node)
 # The RAN data model (ran/py) and the E2 xApp (ran/xapp), against ran-sim's E2
 # feed in-process. Run with the admin venv, which has pytest and websockets;
 # CI runs the same suites on Python 3.8, the RIC's xApp runner.
-test-ran: ## RAN data model, E2 xApp and packet fingerprint (Python)
+test-ran: ## RAN data model, E2 xApp, packet fingerprint and trace records (Python)
 	@test -x $(ADMIN_PYTEST) || { \
 	  echo "ERROR: $(ADMIN_VENV) missing. Run: make bootstrap"; exit 1; }
 	cd ran/py && ../../$(ADMIN_PYTEST) -q
 	cd ran/xapp && ../../$(ADMIN_PYTEST) -q
 	$(ADMIN_VENV)/bin/python ran/trace/fingerprint.py
+	$(ADMIN_VENV)/bin/python ran/trace/records.py
 
 # The legacy addon's video path needs a camera, so it cannot be exercised in
 # CI or WSL. This covers the C boundary it depends on, from a C compiler.

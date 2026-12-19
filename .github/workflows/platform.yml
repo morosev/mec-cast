@@ -123,6 +123,10 @@ jobs:
       # The Python packet fingerprint against the vectors pkt-tap's Rust tests
       # read too (ran/trace/fingerprint_vectors.json).
       - run: python ran/trace/fingerprint.py
+      # The trace record codec against its vectors and format.md's tables
+      # (ran/trace/record_vectors.json), which the fork's encoder and the
+      # collector's decoder are held to.
+      - run: python ran/trace/records.py
 
   ros:
     runs-on: ubuntu-latest

@@ -4,7 +4,8 @@ A 64-bit value that names one IP packet. It is computed the same way at every
 vantage point the packet crosses:
 - the UE host, the DU (F1-U), the CU-UP and the core (N3), and the edge (N6),
   by `ran/pkt-tap`;
-- inside the CU-UP, by its PDCP layer (planned);
+- inside the CU-UP, by its PDCP layer, into its `PDCP_UL` and `PDCP_DL`
+  trace records ([format.md](format.md); the exporter is planned);
 - by the Python tools that join the records.
 
 Two records with the same fingerprint are the same packet, so the difference
