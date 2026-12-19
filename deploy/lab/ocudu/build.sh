@@ -1,16 +1,17 @@
 #!/bin/bash
 # Build mec-cast's OCUDU fork (third_party/ocudu, branch mec-cast) on the host
 # that will run it: odu for the DU host, ocu (CU-CP and CU-UP in one process)
-# for the CU host, the monolithic gnb that the local testbed runs, and
-# schedlog, OCUDU's decoder for the scheduler trace.
+# for the CU host (the local testbed runs both), and schedlog, OCUDU's decoder
+# for the scheduler trace. TARGETS="... gnb" adds the single-binary gNB.
 #
 #   bash deploy/lab/ocudu/build.sh                    # build what mec-cast pins
 #   bash deploy/lab/ocudu/build.sh --configure-only   # preflight: are ZeroMQ and UHD found here?
 #   UHD=on bash deploy/lab/ocudu/build.sh             # a host with a USRP: fail without UHD
 #   limactl shell ran -- bash ~/mec-cast/deploy/lab/ocudu/build.sh   # from the Mac: in the VM
 #
-# Then, on the local testbed (docs/guides/local-5g-ocudu.md):
-#   GNB_BIN=$HOME/build/mec-cast-ocudu/apps/gnb/gnb make attach-local-5g
+# Then, on the local testbed (docs/guides/local-5g-ocudu.md), which finds odu
+# and ocu in the default build tree:
+#   make attach-local-5g
 #
 # Options: Clang, Release, ZeroMQ (the local testbed's radio), the scheduler
 # trace (ENABLE_SCHEDTRACE: tracer.schedtrace.* in the config, decoded by
@@ -40,7 +41,7 @@
 #   OCUDU_BUILD_DIR   build tree (default $HOME/build/mec-cast-ocudu). Outside
 #                     the repo, so the submodule stays clean; in the lima VM it
 #                     is on the VM's own disk, not the Mac's.
-#   TARGETS           default "odu ocu gnb schedlog"
+#   TARGETS           default "odu ocu schedlog"
 #   UHD               auto (default: use it when installed, and say so), on
 #                     (fail without it), off
 #   JOBS              parallel jobs (default: one per CPU, at most one per
@@ -55,7 +56,7 @@ ROOT_DIR="$(cd "$HERE/../../.." && pwd)"
 SUBMODULE=third_party/ocudu
 SRC=${OCUDU_SRC:-$ROOT_DIR/$SUBMODULE}
 BUILD=${OCUDU_BUILD_DIR:-$HOME/build/mec-cast-ocudu}
-TARGETS=${TARGETS:-odu ocu gnb schedlog}
+TARGETS=${TARGETS:-odu ocu schedlog}
 UHD=${UHD:-auto}
 EXTRA_CMAKE_ARGS=${EXTRA_CMAKE_ARGS:-}
 ALLOW_UNPINNED=${ALLOW_UNPINNED:-}
@@ -231,6 +232,6 @@ echo "OCUDU $COMMIT built in $BUILD ($((SECONDS / 60)) min)."
 if command -v ccache >/dev/null; then
   ccache --show-stats 2>/dev/null | grep -i -E 'hit|miss|cache size' | sed 's/^/  ccache: /' || true
 fi
-case " $TARGETS " in
-  *" gnb "*) echo "Local testbed: GNB_BIN=$BUILD/apps/gnb/gnb make attach-local-5g" ;;
-esac
+if [ "$BUILD" != "$HOME/build/mec-cast-ocudu" ]; then
+  echo "Local testbed: CU_BIN=$BUILD/apps/cu/ocu DU_BIN=$BUILD/apps/du/odu make attach-local-5g"
+fi

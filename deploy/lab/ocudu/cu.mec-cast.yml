@@ -1,12 +1,11 @@
 # What mec-cast needs from the lab CU's config (OCUDU's `ocu`: CU-CP and CU-UP
 # in one process). MERGE these sections into the lab's CU config; do not run
-# this file on its own. The DU's half is du.mec-cast.yml. A testbed that runs
-# OCUDU's single `gnb` binary merges both files into its one config.
+# this file on its own. The DU's half is du.mec-cast.yml. The local testbed's
+# deploy/local-5g/cu_zmq.yaml carries the same sections.
 #
-# The metrics keys are checked against the OCUDU 26.10 source
-# (release_26_10) but have not yet run on an `ocu`: confirm them with
-# `ocu --help` on the lab build. The slice section is the one the
-# single-`gnb` testbed verified, moved here because it is the CU-CP's.
+# These keys ran on mec-cast's OCUDU fork (26.10, e0db566aac) as `ocu` on the
+# local testbed, split from `odu` over F1 (December 2026): every layer below
+# sent its JSON. Confirm them with `ocu --help` on the lab build.
 
 # --- JSON metrics -> cu-collector (RAN_METRICS_SOURCE=ws) -------------------
 # Rows as the collector names them in ran/schema/metrics.md.

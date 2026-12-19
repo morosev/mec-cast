@@ -21,13 +21,14 @@ compose/         Local topology
   logging.yml      logging service + postgres
   render.yml       edge return path + the UE renderer (ADR-0009)
   ran.yml          ran-sim + du-collector + xapp: both RAN sources without a radio
-  local-5g.yml     middleware centre + edge on the N6 side, lidar client behind srsUE (local 5G)
+  local-5g.yml     middleware centre + edge on the N6 side, lidar client behind srsUE (local 5G); --profile ran adds du- and cu-collector
+local-5g/        The local 5G testbed's OCUDU configs: du_zmq.yaml (odu, ZMQ radio) and cu_zmq.yaml (ocu)
 lab/             Per-role compose files for the real testbed
   systemd/       units that start a role, or a WebRTC client, at boot and stop it at shutdown
   compose.{ue,edge,infra,du,cu,relay}.yml
   deploy.sh        rsync + build + up, per role
   ran-check.sh     on the DU or CU host: build, metrics transport, collector, admin view
-  ocudu/           the DU and CU config sections mec-cast needs (metrics, remote_control, e2, pcap, slice)
+  ocudu/           build.sh (the fork's odu and ocu), and the DU and CU config sections mec-cast needs
   ric/             the near-RT RIC, one of two, side by side (ADR-0010, ADR-0012):
     oran-sc-ric.sh   the O-RAN SC RIC, pinned and run beside the repo
     flexric.sh       FlexRIC, built into mec-cast-flexric (flexric/Dockerfile)

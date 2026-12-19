@@ -253,8 +253,8 @@ ran:
   metrics_caveat: >-
     The DU serves its scheduler, MAC and RLC metrics, the CU its PDCP and
     control-plane ones, each on its own remote_control, read by its own
-    collector (lab roles du and cu). A testbed running OCUDU's single `gnb`
-    binary serves both on one socket, read by one du collector.
+    collector (lab roles du and cu). The local 5G testbed runs the two
+    split as well, with both collectors on one host.
   kpis: [MCS, "PRB utilisation", "HARQ retx", BSR, CQI, "per-UE throughput"]
   successor: "OCUDU (gitlab.com/ocudu/ocudu, BSD-3) replaced srsRAN Project, archived 2026-06-01; same config keys for the tap and E2. Verified end to end on an OCUDU 26.10-line build (docs/guides/local-5g-ocudu.md)"
   e2_kpm_defaults: "report style 2, E2 UE id 0; metrics DRB.UEThpDl, DRB.UEThpUl, DRB.RlcSduTransmittedVolumeDL, DRB.RlcSduTransmittedVolumeUL, DRB.RlcPacketDropRateDl. OCUDU 26.10 does not serve DRB.PacketSuccessRateUlgNBUu, and one unsupported metric refuses the whole subscription"

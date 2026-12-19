@@ -1,17 +1,18 @@
 # Profile A over a software 5G link on ONE Ubuntu host:
-#   UE agent --tun_srsue--> srsUE ~ZMQ~ OCUDU gNB --GTP-U--> Open5GS UPF --N6--> edge
+#   UE agent --tun_srsue--> srsUE ~ZMQ~ OCUDU DU --F1--> CU --GTP-U--> Open5GS UPF --N6--> edge
 #
 # Unlike local.yml there is no netem sidecar: the impairment is the 5G stack.
 # The roles mirror the lab (deploy/lab/compose.{edge,ue}.yml), collapsed onto
 # one host:
 #
-#   zenoh-router | dds-discovery, edge, du-collector    network_mode: host -> the N6 side,
+#   zenoh-router | dds-discovery, edge,  network_mode: host -> the N6 side,
+#   du-collector, cu-collector
 #                                       reached from the UPF at N6_ADDR
 #   lidar-client                        its own netns; srsUE puts tun_srsue in
 #                                       it, and only N6_ADDR is routed via 5G
 #   logging, admin                      compose bridge = the management LAN
 #
-# Prerequisites and the full procedure (OCUDU gNB, srsUE, Open5GS core, the
+# Prerequisites and the full procedure (OCUDU DU and CU, srsUE, Open5GS core, the
 # netns hand-over to srsUE) are in docs/guides/local-5g-ocudu.md.
 #
 # Use WITH logging.yml and admin.yml, this file LAST. `make up-local-5g`
@@ -21,12 +22,12 @@
 # The UE waits until N6_ADDR routes via tun_srsue before it opens its middleware
 # session, so it can never silently take the bridge shortcut instead of 5G.
 # Until then the admin shows no UE node. `make attach-local-5g`
-# (scripts/ocudu-attach-ue.sh) starts the gNB and srsUE behind this container
+# (scripts/ocudu-attach-ue.sh) starts the CU, the DU and srsUE behind this container
 # and creates that route; re-run it after every recreate of lidar-client.
 #
 # Knobs: NUM_POINTS (5000), RATE_HZ (10.0), SEED (42), PATTERN, RELIABILITY,
 #        QOS_DEPTH, LIDAR_INSTANCES, N6_ADDR (10.53.1.1 = this host on the
-#        Open5GS docker bridge), RAN_METRICS_SOURCE / RAN_METRICS_WS (ran)
+#        Open5GS docker bridge), DU_METRICS_WS / CU_METRICS_WS (ran)
 services:
   zenoh-router:
     image: mec-cast-ros
@@ -155,12 +156,11 @@ services:
       - ../../runs:/runs
       - ../docker/zenoh/tls:/zenoh/tls:ro
 
-  # Optional RAN metrics tap: start with `--profile ran`. Needs the JSON
-  # metrics over remote_control (127.0.0.1:8001); see
-  # deploy/lab/ocudu/du.mec-cast.yml and docs/guides/local-5g-ocudu.md. This
-  # testbed still runs OCUDU's single `gnb` binary, which serves the DU's and
-  # the CU's metrics on one socket: one DU collector reads them all, and the
-  # admin warns WF_CU_ABSENT until the testbed runs odu and ocu apart.
+  # Optional RAN metrics taps: start with `--profile ran`. One collector per
+  # component, each reading its JSON metrics over remote_control:
+  # deploy/local-5g/du_zmq.yaml (127.0.0.1:8001) and cu_zmq.yaml
+  # (127.0.0.1:8011); docs/guides/local-5g-ocudu.md. Both are pinned to ws:
+  # `auto` would bind UDP 55555 twice on this one host.
   du-collector:
     image: mec-cast-ran
     profiles: ["ran"]
@@ -180,8 +180,25 @@ services:
       ZONE: ${ZONE:-}
       PTP_DEVICE: ""
       RAN_NODE: du
-      RAN_METRICS_SOURCE: ${RAN_METRICS_SOURCE:-ws}
-      RAN_METRICS_ADDR: 0.0.0.0:${METRICS_PORT:-55555}
-      RAN_METRICS_WS: ${RAN_METRICS_WS:-127.0.0.1:8001}
+      RAN_METRICS_SOURCE: ws
+      RAN_METRICS_WS: ${DU_METRICS_WS:-127.0.0.1:8001}
+    volumes:
+      - ../../runs:/runs
+
+  cu-collector:
+    image: mec-cast-ran
+    profiles: ["ran"]
+    network_mode: host
+    environment:
+      RUN_ID: ${RUN_ID:-}
+      ADMIN_URL: ws://127.0.0.1:8099/ws/node
+      RUNS_DIR: /runs
+      LOGGING_URL: http://127.0.0.1:8000
+      RAN_LOGGING: ${RAN_LOGGING:-1}
+      ZONE: ${ZONE:-}
+      PTP_DEVICE: ""
+      RAN_NODE: cu
+      RAN_METRICS_SOURCE: ws
+      RAN_METRICS_WS: ${CU_METRICS_WS:-127.0.0.1:8011}
     volumes:
       - ../../runs:/runs

@@ -1,7 +1,8 @@
 # What mec-cast needs from the lab DU's config (OCUDU's `odu`). MERGE these
 # sections into the lab's DU config; do not run this file on its own. The CU's
-# half is cu.mec-cast.yml. A testbed that runs OCUDU's single `gnb` binary
-# merges both files into its one config.
+# half is cu.mec-cast.yml. The local testbed's deploy/local-5g/du_zmq.yaml
+# carries the same sections; it ran them as `odu`, split from `ocu`, in
+# December 2026.
 #
 # Verified end to end on an OCUDU 26.10-line build (the successor of srsRAN
 # Project, which was archived 2026-06-01) on the local single-host testbed:

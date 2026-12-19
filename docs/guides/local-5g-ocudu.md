@@ -1,10 +1,11 @@
 # Local 5G testbed with OCUDU (Ubuntu)
 
 A whole 5G network on one Ubuntu machine, with mec-cast running across it:
-an **OCUDU** gNB, an **srsUE** software UE and an **Open5GS** core, with
-**ZeroMQ** standing in for the radio. The LiDAR client sends from the UE side
-of the link and the edge receives on the N6 side, so every frame crosses the
-UE stack, the gNB scheduler and the GTP-U tunnel through the UPF.
+an **OCUDU** DU and CU (`odu` and `ocu`, split over F1 as in the lab), an
+**srsUE** software UE and an **Open5GS** core, with **ZeroMQ** standing in for
+the radio. The LiDAR client sends from the UE side of the link and the edge
+receives on the N6 side, so every frame crosses the UE stack, the DU's
+scheduler, F1-U, the CU's PDCP and the GTP-U tunnel through the UPF.
 
 Use it to develop and integration-test the pipeline against a real RAN stack
 without SDR hardware: the Zenoh/LiDAR path, telemetry, the admin, both RAN
@@ -13,12 +14,13 @@ control (an E2SM-RC PRB quota applied by the mec-cast xApp). **Do not use its
 latency or throughput numbers as results** (see
 [What this setup is not](#what-this-setup-is-not)).
 
-Every step here was run end to end in October 2026, including the E2 path:
-KPM indications recorded by the xApp, and a PRB-quota control the gNB
-acknowledged. The build was OCUDU from the 26.10 release line (a `dev`
-checkout, commit `52af368`), srsRAN 4G `master` (`bef8680`) for srsUE, and the
-Open5GS 2.6.6 container from OCUDU's `docker/`. Pin the release tags below for
-anything you need to reproduce.
+Parts 1 and 2 ran end to end in December 2026 with the DU and CU split,
+built from mec-cast's OCUDU fork (`third_party/ocudu`, commit `e0db566aac`),
+srsRAN 4G `master` (`bef8680`) for srsUE, and the Open5GS 2.6.6 container from
+OCUDU's `docker/`. Part 3, the E2 path, ran end to end in October 2026 on the
+single `gnb` binary that the testbed ran then: KPM indications recorded by the
+xApp, and a PRB-quota control the gNB acknowledged. With the split, E2 is the
+DU's, and that path has not been re-run yet.
 
 The netem-only path on one box is [local-development.md](local-development.md);
 the real testbed is [operations/lab-topology.md](../operations/lab-topology.md).
@@ -40,7 +42,7 @@ the real testbed is [operations/lab-topology.md](../operations/lab-topology.md).
  UE namespace (mec5g-lidar-client)      host (root) namespace                         Open5GS container
 ┌───────────────────────────────┐  ┌──────────────────────────────────────────┐  ┌─────────────────────────┐
 │ ue_agent (lidar)              │  │                                          │  │                         │
-│   │  10.45.1.2                │  │  srsUE ══ZMQ IQ══ OCUDU gNB              │  │  AMF  10.53.1.2 :38412  │
+│   │  10.45.1.2                │  │  srsUE ══ZMQ IQ══ DU ─F1─ CU             │  │  AMF  10.53.1.2 :38412  │
 │   ▼                           │  │   ▲  tcp 2001 UL      │  NGAP / SCTP  ───┼──┼─►                       │
 │ tun_srsue ────────────────────┼──┼───┘  tcp 2000 DL      │  GTP-U udp 2152 ─┼──┼─► UPF ── ogstun         │
 │ eth0 (compose bridge) ─┐      │  │                                          │  │         10.45.0.0/16    │
@@ -55,17 +57,17 @@ Three Linux network namespaces carry the whole design:
 | Namespace | Holds | Why it is separate |
 |---|---|---|
 | UE (`ue1`) | the LiDAR client and `tun_srsue` | The host owns both 10.45.1.2 and 10.53.1.1. If they shared a namespace, the kernel would deliver UE→edge traffic locally and the RAN would never see it. With `tun_srsue` as the route to the edge, a frame has exactly one way out: into srsUE. |
-| host | srsUE, gNB, Zenoh router, edge, collector | srsUE straddles the two: the process stays here (ZMQ on 127.0.0.1), only its TUN interface lives in `ue1`. |
+| host | srsUE, the DU and CU, Zenoh router, edge, collectors | srsUE straddles the two: the process stays here (ZMQ on 127.0.0.1), only its TUN interface lives in `ue1`. |
 | Open5GS container | AMF, SMF, UPF | Comes from OCUDU's own `docker/`, already configured for OCUDU and srsUE. |
 
 With Part 3 a fourth network joins: the RIC's own Docker network
 `10.0.2.0/24` (oran-sc-ric). e2term is `10.0.2.10`, the xApp runner
-`10.0.2.20`, and the host is `10.0.2.1` on it. The gNB reaches e2term
+`10.0.2.20`, and the host is `10.0.2.1` on it. The DU reaches e2term
 directly over SCTP, and the xApp reaches the admin and the logging service
 through the host at `10.0.2.1`.
 
 **Uplink:** ue_agent → `tun_srsue` → srsUE (SDAP/PDCP/RLC/MAC/PHY → IQ) →
-ZMQ → gNB → GTP-U → UPF → `ogstun` → 10.53.1.1 → Zenoh router (or, on DDS, straight to the edge) → edge.
+ZMQ → DU → F1-U (loopback, 127.0.10.2 → .1) → CU → GTP-U → UPF → `ogstun` → 10.53.1.1 → Zenoh router (or, on DDS, straight to the edge) → edge.
 **Downlink** is the reverse, and needs one host route
 (`10.45.0.0/16 via 10.53.1.2`) so replies to the UE go back into the core
 instead of out of the default gateway.
@@ -81,12 +83,12 @@ the client refuses to start until that route goes through `tun_srsue`.
 | OS | Ubuntu 24.04 LTS, x86_64 or arm64 | Bare metal or a VM. Needs kernel SCTP, network namespaces and TUN. |
 | CPU / RAM | 8 cores, 16 GB | ZMQ runs the radio in real time on the CPU. |
 | Disk | ~40 GB free | OCUDU build, srsRAN 4G, Docker images. |
-| OCUDU | release 26.10 | Formerly srsRAN Project. Pin the release, not `dev`. |
+| OCUDU | release 26.10, mec-cast's fork | Formerly srsRAN Project. The `third_party/ocudu` submodule, built by `deploy/lab/ocudu/build.sh`. |
 | srsRAN 4G (srsUE) | 23.11 or later | Only `srsue` is built. 5G SA is maintenance-only: 15 kHz SCS, FDD, 5–20 MHz, one TAC. |
 | Open5GS | built by OCUDU's `docker/` | Pre-provisioned with srsUE's default subscriber. |
-| Docker Engine | with the compose plugin | Docker Engine on the host, not Docker Desktop: the gNB must reach the core's bridge. |
+| Docker Engine | with the compose plugin | Docker Engine on the host, not Docker Desktop: the CU must reach the core's bridge. |
 | Cell | band 3 FDD, 10 MHz, 15 kHz SCS, 11.52 Msps | The configuration OCUDU's srsUE tutorial uses. |
-| Slice | SST 1, SD 1 (`000001`) | RAN control needs exactly this S-NSSAI on the gNB, the AMF and the subscriber ([why](#36-ran-control-a-prb-quota)). Configured from the start in Part 1. |
+| Slice | SST 1, SD 1 (`000001`) | RAN control needs exactly this S-NSSAI in the DU's scheduler, the CU, the AMF and the subscriber ([why](#36-ran-control-a-prb-quota)). Configured from the start in Part 1. |
 | near-RT RIC | oran-sc-ric at the pin in `deploy/lab/ric/oran-sc-ric.sh` | Part 3 only. Its images are amd64: an arm64 host needs Rosetta or QEMU 8.1.x ([3.1](#31-arm64-hosts-only-run-amd64-correctly)). |
 
 Paths used below: `~/src/ocudu`, `~/src/srsRAN_4G`, `~/ran-configs`, `~/mec-cast`.
@@ -95,7 +97,7 @@ Paths used below: `~/src/ocudu`, `~/src/srsRAN_4G`, `~/ran-configs`, `~/mec-cast
 
 ### 1.1 Prepare the host
 
-Kernel features (SCTP carries NGAP between gNB and AMF):
+Kernel features (SCTP carries NGAP between the CU and the AMF, and F1-C between the DU and the CU):
 
 ```bash
 sudo modprobe sctp || { sudo apt install -y linux-modules-extra-$(uname -r) && sudo modprobe sctp; }
@@ -123,22 +125,27 @@ newgrp docker                          # or log out and back in
 docker run --rm hello-world && docker compose version
 ```
 
-### 1.2 Build the OCUDU gNB
+### 1.2 Build the OCUDU DU and CU
+
+The DU (`odu`) and the CU (`ocu`) come from mec-cast's OCUDU fork, the
+`third_party/ocudu` submodule, at the commit mec-cast pins:
 
 ```bash
-mkdir -p ~/src && cd ~/src
-git clone --branch release_26_10 https://gitlab.com/ocudu/ocudu.git
-cd ocudu && git describe --tags          # confirm the release tag, not dev
-mkdir -p build && cd build
-CC=clang CXX=clang++ cmake .. -DCMAKE_BUILD_TYPE=Release \
-  -DENABLE_EXPORT=ON -DENABLE_ZEROMQ=ON
-make -j$(nproc) gnb
-./apps/gnb/gnb --version                 # 26.10.x
+git clone https://github.com/morosev/mec-cast.git ~/mec-cast
 ```
 
+```bash
+bash ~/mec-cast/deploy/lab/ocudu/build.sh
+```
+
+It fetches the submodule, builds `odu`, `ocu`, `gnb` and `schedlog` into
+`~/build/mec-cast-ocudu`, and checks that each binary's `--version` names the
+pinned commit. About 7 minutes on 8 CPUs; with `ccache` installed, a rebuild
+of unchanged files comes from the cache.
+
 - Clang, because OCUDU needs GCC ≥ 15.2 or Clang ≥ 14, and Ubuntu 24.04's GCC is 13.
-- In the cmake output, `Found libZEROMQ` must appear. Without it the gNB has no
-  ZMQ radio: install `libzmq3-dev`, delete `build/`, re-run cmake.
+- The script stops if cmake does not find ZeroMQ: without it the DU has no
+  ZMQ radio. Install `libzmq3-dev` and run it again.
 - No UHD and no real-time kernel are needed for ZMQ.
 
 ### 1.3 Build srsUE
@@ -156,6 +163,14 @@ make -j$(nproc) srsue
 srsUE into an error. Check cmake reports ZeroMQ as found here too.
 
 ### 1.4 Start the Open5GS core
+
+The core comes from OCUDU's own `docker/`, in a separate clone of upstream
+OCUDU. Its 5GC file is edited below, and an edit inside the submodule would
+make `build.sh` refuse to build.
+
+```bash
+git clone --branch release_26_10 https://gitlab.com/ocudu/ocudu.git ~/src/ocudu
+```
 
 ```bash
 cd ~/src/ocudu/docker
@@ -203,74 +218,37 @@ docker compose up --build --force-recreate -d 5gc
 ```
 
 and set the subscriber's slice: WebUI → IMSI 001010123456780 → slice SST 1,
-SD `000001` → save. **Redo the WebUI step after every `--force-recreate`**: the
-container re-provisions subscribers from `SUBSCRIBER_DB`, which carries no SD.
-If the UE stops registering after a recreate, this is the first thing to check.
+SD `000001` → save. The container re-provisions subscribers from
+`SUBSCRIBER_DB`, which carries no SD, every time it is created, and the AMF
+then refuses the UE (`No Allowed-NSSAI` in its log). From Part 2 on,
+`make attach-local-5g` sets the SD again on every run. For Part 1 on its own,
+after a recreate:
+
+```bash
+docker exec open5gs_5gc mongosh --quiet open5gs --eval \
+  'db.subscribers.updateOne({imsi:"001010123456780"},{$set:{"slice.0.sd":"000001"}})'
+```
 
 ### 1.5 Configuration files
 
-Start from the official tutorial files and compare them with the listings:
+The DU and CU configs are in the repo:
+[`deploy/local-5g/du_zmq.yaml`](../../deploy/local-5g/du_zmq.yaml) (the ZMQ
+radio, the cell and its scheduler slice) and
+[`deploy/local-5g/cu_zmq.yaml`](../../deploy/local-5g/cu_zmq.yaml) (the AMF,
+its tracking area and slice). F1 needs no keys on one host: the CU listens on
+127.0.10.1 and the DU connects from 127.0.10.2. Both have the JSON metrics tap
+(2.6) on, the DU's on 127.0.0.1:8001 and the CU's on 127.0.0.1:8011.
+
+srsUE's config comes from the official tutorial; compare it with the listing:
 
 ```bash
 mkdir -p ~/ran-configs && cd ~/ran-configs
 BASE=https://gitlab.com/ocudu/ocudu_docs/-/raw/038a05c4d2600cd7a8bd7ffb46c561b2ca21e5aa/docs/tutorials/srsue/assets
-wget $BASE/gnb_zmq.yaml $BASE/ue_zmq.conf
+wget $BASE/ue_zmq.conf
 ```
 
-The ZMQ ports are crossed (gNB transmits on 2000 and receives on 2001, the UE
-the opposite) and the sample rate, band and PLMN must match on both sides.
-
-`~/ran-configs/gnb_zmq.yaml`:
-
-```yaml
-cu_cp:
-  amf:
-    addr: 10.53.1.2              # Open5GS AMF in the container
-    port: 38412
-    bind_addr: 10.53.1.1         # this host's address on the Docker bridge
-    supported_tracking_areas:
-      - tac: 7
-        plmn_list:
-          - plmn: "00101"
-            tai_slice_support_list:
-              - sst: 1
-                sd: 1            # the slice RAN control names (Part 3)
-  inactivity_timer: 7200         # keep idle UEs connected
-
-ru_sdr:
-  device_driver: zmq
-  device_args: tx_port=tcp://127.0.0.1:2000,rx_port=tcp://127.0.0.1:2001,base_srate=11.52e6
-  srate: 11.52
-  tx_gain: 0                     # 26.10 rejects positive gains for ZMQ
-  rx_gain: 0
-
-cell_cfg:
-  dl_arfcn: 368500
-  band: 3
-  channel_bandwidth_MHz: 10
-  common_scs: 15
-  plmn: "00101"
-  tac: 7
-  pdcch:
-    common:
-      ss0_index: 0               # srsUE capability
-      coreset0_index: 6          # 6 for 10 MHz, 12 for 20 MHz
-    dedicated:
-      ss2_type: common
-      dci_format_0_1_and_1_1: false
-  prach:
-    prach_config_index: 1        # what srsUE expects
-  slicing:                       # the scheduler slice a PRB quota rewrites
-    - sst: 1
-      sd: 1
-      sched_cfg:
-        min_prb_policy_ratio: 0
-        max_prb_policy_ratio: 100
-
-log:
-  filename: /tmp/gnb.log
-  all_level: warning
-```
+The ZMQ ports are crossed (the DU transmits on 2000 and receives on 2001, the
+UE the opposite) and the sample rate, band and PLMN must match on both sides.
 
 `~/ran-configs/ue_zmq.conf` (sections that differ from the defaults):
 
@@ -320,12 +298,12 @@ filename = /tmp/ue.log
 all_level = warning
 ```
 
-The `sd: 1` lines and the `slicing:` block are there for RAN control
+The CU's `sd: 1` and the DU's `slicing:` block are there for RAN control
 (Part 3). They must match the core (1.4); with a mismatch the UE fails to
-register. The metrics tap (2.6) and E2 (3.3) add further sections later.
+register. E2 (3.3) adds a section to the DU's config later.
 
-For 20 MHz: sample rate 23.04 / 23.04e6 in all four places, `coreset0_index: 12`,
-106 PRBs. The cell carries roughly 13 Mbit/s uplink at 10 MHz; see
+For 20 MHz: sample rate 23.04 / 23.04e6 in all four places (the DU's `ru_sdr`
+and srsUE's `[rf]`), `coreset0_index: 12`, 106 PRBs. The uplink carries about 6 Mbit/s at 10 MHz here; see
 [capacity](#what-this-setup-is-not).
 
 ### 1.6 Per-boot script
@@ -338,7 +316,7 @@ it runs. It is safe to run any number of times. `~/ran-configs/up.sh`:
 
 ```bash
 #!/bin/bash
-# Per-boot setup for the local 5G testbed. Run before starting the gNB.
+# Per-boot setup for the local 5G testbed. Run before starting the CU.
 set -e
 sudo modprobe sctp                                            # NGAP transport
 # UE namespace. `make attach-local-5g` turns ue1 into a link to the client
@@ -360,19 +338,25 @@ chmod +x ~/ran-configs/up.sh && ~/ran-configs/up.sh
 A one-time check that the radio works on its own, before mec-cast is involved.
 From Part 2 on, `make attach-local-5g` starts and stops the radio for you.
 
-Order: **core → gNB → UE**. Restart the gNB whenever you restart srsUE — the
-ZMQ sample stream has no resynchronisation. Use three terminals (or tmux).
+Order: **core → CU → DU → UE**. Restart the DU whenever you restart srsUE —
+the ZMQ sample stream has no resynchronisation. Wait for the core's AMF before
+the CU: `docker logs open5gs_5gc | grep ngap_server`. Use three terminals (or
+tmux).
 
 ```bash
-# 1. gNB — wait for "Connecting to AMF on 10.53.1.2:38412" and "==== gNB started ==="
-cd ~/src/ocudu/build/apps/gnb && sudo ./gnb -c ~/ran-configs/gnb_zmq.yaml
+# 1. CU — wait for "N2: Connection to AMF on 10.53.1.2:38412 completed" and "==== CU started ==="
+cd ~/build/mec-cast-ocudu/apps/cu && sudo ./ocu -c ~/mec-cast/deploy/local-5g/cu_zmq.yaml
 
-# 2. srsUE — wait for "PDU Session Establishment successful. IP: 10.45.1.2"
+# 2. DU — wait for "F1-C: Connection to CU-CP on 127.0.10.1:38472 completed" and "==== DU started ==="
+cd ~/build/mec-cast-ocudu/apps/du && sudo ./odu -c ~/mec-cast/deploy/local-5g/du_zmq.yaml
+
+# 3. srsUE — wait for "PDU Session Establishment successful. IP: 10.45.1.2"
 cd ~/src/srsRAN_4G/build/srsue/src && sudo ./srsue ~/ran-configs/ue_zmq.conf
 ```
 
-The core log should show `gNB-N2 accepted`, `Registration request`, and the UPF
-line `UE … APN[internet] … IPv4[10.45.1.2]`.
+The core log should show `gNB-N2 accepted` (Open5GS's name for the CU's N2
+link), `Registration request`, and the UPF line
+`UE … APN[internet] … IPv4[10.45.1.2]`.
 
 ```bash
 # 3. routes and traffic
@@ -387,10 +371,12 @@ sudo ip netns exec ue1 iperf3 -c 10.53.1.1 -t 30 -u -b 10M
 
 Type `t` in the srsUE console for per-second MCS, BLER and bitrate. To confirm
 traffic really crosses the RAN, `sudo tcpdump -ni any udp port 2152` shows
-every ping as GTP-U between 10.53.1.1 and 10.53.1.2.
+every ping twice as GTP-U: on F1-U between 127.0.10.2 and 127.0.10.1, and on
+N3 between 10.53.1.1 and 10.53.1.2. The uplink tops out near 6 Mbit/s here
+(srsUE's ZMQ gains leave PUSCH at QPSK); the downlink carries 10 Mbit/s.
 
-Stop with Ctrl-C on srsUE, then the gNB, before Part 2: the attach script
-starts its own. Leave the core running; `docker compose down` in
+Stop with Ctrl-C on srsUE, then the DU, then the CU, before Part 2: the attach
+script starts its own. Leave the core running; `docker compose down` in
 `~/src/ocudu/docker` stops it.
 
 ## Part 2 — mec-cast over the 5G link
@@ -403,7 +389,7 @@ lab topology collapsed onto this host. It runs **with** `logging.yml` and
 |---|---|---|
 | `zenoh-router` or `dds-discovery`, `edge` | host (N6 side, `10.53.1.1`) | edge role |
 | `lidar-client` | own namespace, `tun_srsue` moved in by srsUE | UE role |
-| `du-collector` (`--profile ran`) | host, beside the gNB | du role; the one `gnb` binary also serves the CU's metrics |
+| `du-collector`, `cu-collector` (`--profile ran`) | host, beside the DU and the CU | du and cu roles |
 | `logging`, `postgres`, `admin` | compose bridge | infra role |
 
 Differences from the lab: no PTP (`PTP_DEVICE` empty, everything shares one
@@ -449,7 +435,7 @@ mec5g() { COMPOSE_PROFILES=${MIDDLEWARE:-zenoh} docker compose -p mec5g -f deplo
 ```
 
 That message is expected. The admin page (http://localhost:8099/admin) shows
-the edge (and the gNB, with the tap on) but not the UE until step 2.3 is done.
+the edge (and the DU and CU, with the taps on) but not the UE until step 2.3 is done.
 
 ### 2.3 Bring the radio up behind the UE
 
@@ -459,25 +445,29 @@ make attach-local-5g          # = bash scripts/ocudu-attach-ue.sh; asks for sudo
 
 It does four things, and is safe to run at any time:
 
-1. **Host setup**, as `up.sh` does: SCTP, the Open5GS core if it is not up,
-   and the return route to the UE pool.
+1. **Host setup**, as `up.sh` does: SCTP, the Open5GS core if it is not up
+   (and its AMF listening), and the return route to the UE pool. It also gives
+   the subscriber's slice SD 1 again (1.4).
 2. **Points the `ue1` namespace name at the LiDAR client container's
    namespace.** srsUE's `[gw] netns = ue1` opens that name when srsUE starts,
    which is how `tun_srsue` ends up inside the container.
 3. **Starts the radio**, if the link is not already up: stops any running
-   srsUE and gNB, starts the gNB and waits for `gNB started`, then starts
-   srsUE and waits for the PDU session. They run in two root tmux sessions,
-   so the consoles stay usable:
+   srsUE, DU and CU; starts the CU and waits for `CU started`, the DU and
+   `DU started`, then srsUE, and waits for the PDU session. They run in three
+   root tmux sessions, so the consoles stay usable:
    ```bash
    sudo tmux attach -t srsue     # type t for the per-second trace; Ctrl-b d to leave
-   sudo tmux attach -t gnb
+   sudo tmux attach -t du
+   sudo tmux attach -t cu
    ```
-   Copies of both consoles go to `/tmp/gnb.console` and `/tmp/srsue.console`.
+   Copies of the consoles go to `/tmp/cu.console`, `/tmp/du.console` and
+   `/tmp/srsue.console`.
 4. **Routes the edge over 5G:** MTU 1400 (room for GTP-U), IPv6 off,
    `10.53.1.1/32` via `tun_srsue`, then a ping across the link.
 
 The binaries and configs are found at the paths of Part 1. If yours differ,
-set `GNB_BIN`, `GNB_CONF`, `SRSUE_BIN`, `UE_CONF` or `OCUDU_DOCKER`.
+set `CU_BIN`, `DU_BIN`, `CU_CONF`, `DU_CONF`, `SRSUE_BIN`, `UE_CONF` or
+`OCUDU_DOCKER`.
 
 Only the edge address goes over 5G. The container's default route stays on the
 compose bridge, so `logging` and `admin` still resolve. **Never** add a
@@ -495,8 +485,8 @@ fix is one command:
 | What happened | What it broke | Run |
 |---|---|---|
 | The client container was recreated: `make up-local-5g` after a new commit, `RAN=1`, a changed knob, `down`/`up` | The container has a new namespace; `ue1` names the dead one | `make attach-local-5g`: it sees the move and restarts the radio |
-| You changed `gnb_zmq.yaml` or `ue_zmq.conf` | Nothing yet: the radio still runs the old config | `make attach-local-5g RESTART=1` |
-| The gNB or srsUE stopped, or was restarted by hand | The new `tun_srsue` has no route and the default MTU | `make attach-local-5g` |
+| You changed `du_zmq.yaml`, `cu_zmq.yaml` or `ue_zmq.conf` | Nothing yet: the radio still runs the old config | `make attach-local-5g RESTART=1` |
+| The CU, the DU or srsUE stopped, or was restarted by hand | The new `tun_srsue` has no route and the default MTU | `make attach-local-5g` |
 | Host or VM reboot | Everything | `make up-local-5g`, then `make attach-local-5g` |
 
 With the link already up, `make attach-local-5g` leaves the radio alone and
@@ -519,7 +509,7 @@ sudo ip netns del ue1 2>/dev/null; sudo rm -f /run/netns/ue1
 sudo mkdir -p /run/netns && sudo ln -sfT /proc/$PID/ns/net /run/netns/ue1
 sudo ip netns identify $PID                       # must print: ue1
 sudo ip netns exec ue1 sysctl -qw net.ipv6.conf.all.disable_ipv6=1
-# restart gNB, then srsUE; after "PDU Session Establishment successful":
+# restart the CU, the DU, then srsUE; after "PDU Session Establishment successful":
 sudo ip netns exec ue1 ip link set tun_srsue mtu 1400
 sudo ip netns exec ue1 ip route replace 10.53.1.1/32 dev tun_srsue
 ```
@@ -531,7 +521,7 @@ sudo ip netns exec ue1 ip route replace 10.53.1.1/32 dev tun_srsue
 Start a run from the admin page; the admin names it. While it streams:
 
 ```bash
-sudo tcpdump -ni any udp port 2152 -c 20      # LiDAR frames as GTP-U
+sudo tcpdump -ni any udp port 2152 -c 20      # LiDAR frames as GTP-U, on F1-U and N3
 ```
 
 and the srsUE trace (`t`) shows UL bitrate rising. Results are the usual
@@ -546,30 +536,24 @@ Workload knobs are compose variables, e.g.
 `NUM_POINTS=3000 RATE_HZ=10 make up-local-5g`. That recreates the
 `lidar-client` container, so run `make attach-local-5g` again.
 
-### 2.6 Optional: the RAN metrics tap
+### 2.6 Optional: the RAN metrics taps
 
-Merge the `metrics` and `remote_control` sections of
-[`deploy/lab/ocudu/du.mec-cast.yml`](../../deploy/lab/ocudu/du.mec-cast.yml)
-into `gnb_zmq.yaml` (`metrics.enable_json`, the `layers`, and `remote_control`
-on 127.0.0.1:8001). The one `gnb` binary also takes the CU's layers from
-[`cu.mec-cast.yml`](../../deploy/lab/ocudu/cu.mec-cast.yml), but keep its
-`remote_control` on 8001: port 8011 is for a separate `ocu`. `enable_json`,
-the scheduler, MAC and RLC layers and `remote_control` have run on this
-testbed; the other layers are read from the 26.10 source and not yet run.
-Then:
+The DU and CU configs of 1.5 already serve their JSON metrics over
+remote_control: the DU's scheduler, MAC, RLC, upper PHY, executors and
+process on 127.0.0.1:8001, the CU's PDCP, NGAP, RRC, executors and process on
+127.0.0.1:8011, each once a second. A collector per component reads them:
 
 ```bash
-make up-local-5g RAN=1                # adds du-collector; may recreate the client
-make attach-local-5g RESTART=1        # the gNB loads the new config; srsUE follows
+make up-local-5g RAN=1                # adds du-collector and cu-collector; may recreate the client
+make attach-local-5g                  # needed if the client was recreated
 ```
 
-`RESTART=1` because the gNB config changed: the radio must restart even if
-the link was up. The admin then shows three nodes: the DU (`du-<host>-0`),
-the edge and `client-ue-local-0`. During a run it warns `WF_CU_ABSENT`: no
-`cu-collector` runs until this testbed runs `odu` and `ocu` apart.
+The admin then shows four nodes: the DU (`du-<host>-0`), the CU
+(`cu-<host>-0`), the edge and `client-ue-local-0`.
 
-KPIs land in `runs/<run_id>/ran-du/` (`kpi.csv`, `samples.csv`, `reports.jsonl`),
-joined to the application data by run id. Check the join:
+KPIs land in `runs/<run_id>/ran-du/` and `runs/<run_id>/ran-cu/` (`kpi.csv`,
+`samples.csv`, `reports.jsonl`), joined to the application data by run id.
+Check the DU's join:
 
 ```bash
 python3 tools/ran_join.py runs/<run_id>      # expect every frame "with RAN state"
@@ -578,8 +562,7 @@ python3 tools/ran_join.py runs/<run_id>      # expect every frame "with RAN stat
 The tap names the UE by its RNTI (e.g. `17921` = `0x4601`); KPM in Part 3 calls
 the same UE `e2:0`.
 
-The OCUDU 26.10 metrics schema has no committed fixture yet. After the first
-good run, capture one ([deploy manual, step 5](../operations/deploy-manual.md#the-du-and-cu--metrics-taps-e2-and-the-ric)):
+After a good run, capture a fixture of the metrics schema ([deploy manual, step 5](../operations/deploy-manual.md#the-du-and-cu--metrics-taps-e2-and-the-ric)):
 
 ```bash
 bash scripts/ran-fixture.sh <run_id> 26.10.0 ws
@@ -588,7 +571,7 @@ bash scripts/ran-fixture.sh <run_id> 26.10.0 ws
 ### 2.7 Tear down
 
 ```bash
-make down-local-5g                # stack, then srsUE and the gNB; keeps the database (never add -v)
+make down-local-5g                # stack, then srsUE, the DU and the CU; keeps the database (never add -v)
 cd ~/src/ocudu/docker && docker compose down        # the core, if you want it gone too
 ```
 
@@ -609,6 +592,10 @@ on one host, plus what OCUDU 26.10 needs that srsRAN did not
 
 Do the steps in order and do not skip the stock monitor. A failure there is
 the E2 path; a failure after it is the xApp.
+
+**Status:** these steps last ran on the single `gnb` binary. With the split,
+the DU is the E2 node that serves KPM's DRB metrics and RC's PRB quota, and
+its E2 settings are the ones `gnb` used, but the path has not been re-run.
 
 FlexRIC is the other RIC, with the same subcommands
 ([ADR-0012](../architecture/adr/0012-two-near-rt-rics.md)). On this testbed it
@@ -644,7 +631,7 @@ of `rtmgr_sim` dies first, and the RIC's Go services would follow at runtime.
 
 `oran-sc-ric.sh up` checks which handler is registered and says so.
 
-### 3.2 Start the RIC — before the gNB
+### 3.2 Start the RIC — before the DU
 
 `runs/` is usually created by the mec-cast containers, as root, and `oran-sc-ric.sh`
 writes `runs/ric/` as you. Hand the directory back once:
@@ -662,27 +649,25 @@ docker logs -f ric_submgr              # wait for "RMR is ready now", then Ctrl-
 ip addr | grep 10.0.2.1                # the RIC network exists on the host
 ```
 
-Start the RIC before the gNB: the gNB sets up E2 when it starts.
+Start the RIC before the DU: the DU sets up E2 when it starts.
 
-### 3.3 Point the gNB at the RIC
+### 3.3 Point the DU at the RIC
 
-Add to `~/ran-configs/gnb_zmq.yaml` (keep the tap sections from 2.6):
+Copy the DU's config out of the repo, so the checkout stays clean, and
+uncomment its `e2:` block and the `pcap:` block under it (`addr: 10.0.2.10`,
+e2term on the RIC network; `bind_addr: 10.0.2.1`, this host on it; the E2AP
+capture, written when the DU exits):
 
-```yaml
-e2:
-  enable_du_e2: true
-  e2sm_kpm_enabled: true
-  e2sm_rc_enabled: true
-  addr: 10.0.2.10        # e2term on the RIC network
-  bind_addr: 10.0.2.1    # this host on that network
-  port: 36421
-
-pcap:
-  e2ap_enable: true      # E2AP capture for fixtures; written when the gNB exits
-  e2ap_du_filename: /tmp/gnb_du_e2ap.pcap
+```bash
+cp deploy/local-5g/du_zmq.yaml ~/ran-configs/du_e2.yaml
 ```
 
-Load it:
+Then point the attach script at the copy, in this shell and every later one
+that runs `make attach-local-5g`, and load it:
+
+```bash
+export DU_CONF=~/ran-configs/du_e2.yaml
+```
 
 ```bash
 make attach-local-5g RESTART=1
@@ -695,7 +680,7 @@ bash deploy/lab/ric/oran-sc-ric.sh status     # "gnbd_001_001_00019b_0 CONNECTED
 ```
 
 The RIC refuses an E2 reconnect within 60 s of a disconnect. If the node is
-missing after a quick gNB restart, wait a minute and restart the radio:
+missing after a quick DU restart, wait a minute and restart the radio:
 `sleep 60 && make attach-local-5g RESTART=1`.
 
 OCUDU logs E2 at debug level as `[E2-DU]`, `[E2SM-KPM]`, `[E2SM-RC]`,
@@ -725,12 +710,13 @@ RIC Indication Received from gnbd_001_001_00019b_0 for Subscription ID: 4, KPM R
 
 With the LiDAR stream at its defaults, `DRB.UEThpUl` reads about 5,700
 (kbit/s), and `DRB.RlcSduTransmittedVolumeUL` about 5,700 per 1 s period
-(kbit). Keep the evidence as E2 fixtures. The PCAP is written when the gNB
-exits cleanly, so copy it after the next Ctrl-C of the gNB:
+(kbit). Keep the evidence as E2 fixtures. The PCAP is written when the DU
+exits cleanly, so copy it after the next clean stop of the radio
+(`bash scripts/ocudu-attach-ue.sh -S`):
 
 ```bash
 mkdir -p runs/ric/e2-fixtures && cp runs/ric/kpm-*.log runs/ric/e2-fixtures/
-cp /tmp/gnb_du_e2ap.pcap runs/ric/e2-fixtures/      # after a clean gNB stop
+cp /tmp/du_e2ap.pcap runs/ric/e2-fixtures/         # after a clean DU stop
 ```
 
 ### 3.5 The mec-cast xApp
@@ -765,8 +751,8 @@ indication). On the admin page:
 
 | Finding | Meaning |
 |---|---|
-| `WF_XAPP_NO_E2` | The xApp found no CONNECTED E2 node: the gNB's `e2:` block, or the 60 s rule |
-| `WF_KPM_SILENT` + the node's `kpm_error` says *rejected* | The gNB refused the subscription: an unsupported metric or style ([3.7](#37-what-ocudu-2610-needs-from-the-e2-path)) |
+| `WF_XAPP_NO_E2` | The xApp found no CONNECTED E2 node: the DU's `e2:` block (3.3), or the 60 s rule |
+| `WF_KPM_SILENT` + the node's `kpm_error` says *rejected* | The DU refused the subscription: an unsupported metric or style ([3.7](#37-what-ocudu-2610-needs-from-the-e2-path)) |
 | `WF_KPM_SILENT`, no `kpm_error` | Subscribed, nothing arriving: the UE is idle |
 | `WF_RAN_SOURCES_DISAGREE` in steady traffic | The two sources disagree by a constant factor: a unit is wrong (`ran/schema/metrics.md`) |
 
@@ -799,10 +785,10 @@ Every action must read `sent` then `ack`:
 ```
 
 `failed,RIC_CONTROL_FAILURE` with the admin raising `WF_POLICY_NOT_APPLIED`
-means the gNB has no slice matching the control. oran-sc-ric's encoder
+means the DU has no slice matching the control. oran-sc-ric's encoder
 hard-codes PLMN 00101, **SST 1, SD 1**, and OCUDU matches the full S-NSSAI
-against a slice in `cell_cfg.slicing`. The gNB log shows the request, then the
-refusal:
+against a slice in `cell_cfg.slicing`. The DU log (`/tmp/du.log`) shows the
+request, then the refusal:
 
 ```text
 [E2SM-RC ] [I] Slice-level PRB quota Control Request for UE gNB-DU-UE-F1AP-ID=0:
@@ -811,9 +797,9 @@ refusal:
 [E2-DU   ] [I] Sending E2 RIC Control Failure
 ```
 
-The fix is SD 1 in all three places, as in Part 1: the gNB's
-`tai_slice_support_list` and `slicing:`, the core's `s_nssai` entries, and the
-subscriber. Adding `slicing:` without the SD was tried and is not enough.
+The fix is SD 1 in all three places, as in Part 1: the CU's
+`tai_slice_support_list` and the DU's `slicing:`, the core's `s_nssai`
+entries, and the subscriber. Adding `slicing:` without the SD was tried and is not enough.
 
 **What the cap does to the traffic is still open.** oran-sc-ric describes the
 quota as a downlink limit; the LiDAR traffic is uplink. Compare both
@@ -838,14 +824,13 @@ OCUDU 26.10 differs in the following, and the repo now carries each fix:
 | Area | srsRAN-era default | What OCUDU 26.10 does | Now |
 |---|---|---|---|
 | KPM report style | 5, one UE id | Style 5 needs at least two UE ids; a request for a UE it does not have is refused | Style 2 (one UE, E2 UE id 0) in `oran-sc-ric.sh` and the xApp |
-| KPM metrics | Six, incl. `DRB.PacketSuccessRateUlgNBUu` | Does not serve `PacketSuccessRateUlgNBUu`. **One unsupported metric refuses the whole subscription**: `Action not supported` in the gNB log, `RICSubscriptionFailure … Cause:6, Value 0` at submgr | Five metrics: `DRB.UEThpDl`, `DRB.UEThpUl`, `DRB.RlcSduTransmittedVolumeDL`, `…UL`, `DRB.RlcPacketDropRateDl` |
+| KPM metrics | Six, incl. `DRB.PacketSuccessRateUlgNBUu` | Does not serve `PacketSuccessRateUlgNBUu`. **One unsupported metric refuses the whole subscription**: `Action not supported` in the DU's log, `RICSubscriptionFailure … Cause:6, Value 0` at submgr | Five metrics: `DRB.UEThpDl`, `DRB.UEThpUl`, `DRB.RlcSduTransmittedVolumeDL`, `…UL`, `DRB.RlcPacketDropRateDl` |
 | Rejected subscription | Reported as subscribed | The refusal arrives after the REST call succeeds, as an E2EventInstanceId of 0 | The xApp checks for it: `kpm_error` says *rejected*, retry after 60 s |
-| PRB-quota slice | Matched on SST | Matches PLMN + SST + SD exactly, against `cell_cfg.slicing` | SD 1 on the gNB, the core and the subscriber |
+| PRB-quota slice | Matched on SST | Matches PLMN + SST + SD exactly, against `cell_cfg.slicing` | SD 1 on the DU and CU, the core and the subscriber |
 | `dedicated_prb_ratio` | 100 (mec-cast default) | The ACKed control used 0. 100 was only tried before the slice fix, so untested since | Pass 0 explicitly until 100 is tried |
 | `oran-sc-ric.sh kpm` | Ctrl-C ended it | Under `\| tee` Ctrl-C never reached the container. The monitor kept its ports, and the next one died with `Address already in use` before subscribing | `oran-sc-ric.sh` stops leftovers before and after; `KPM_SECONDS` |
 
-The same table belongs to the lab: these are properties of the gNB software,
-not of ZMQ.
+The same table belongs to the lab: these are properties of OCUDU, not of ZMQ.
 
 ### 3.8 Stop the RIC
 
@@ -855,18 +840,18 @@ bash deploy/lab/ric/oran-sc-ric.sh down
 
 The xApp reverts any policy in force when its run stops, when the admin is
 gone for 30 s, and at its next boot after a crash, so stopping the RIC never
-leaves a cap behind in the gNB (ADR-0011).
+leaves a cap behind in the DU (ADR-0011).
 
 ### 3.9 FlexRIC instead of oran-sc-ric (after the lab test)
 
 **Status:** the same procedure as the lab's step 6b, collapsed onto this host.
 It has run against FlexRIC's emulated gNB, not yet against this testbed's
-OCUDU gNB. Use it after the lab's first FlexRIC test has passed, so that a
+OCUDU DU. Use it after the lab's first FlexRIC test has passed, so that a
 failure here is this host's and not the bridge's.
 
 Three things differ from oran-sc-ric on this host:
 
-- **No RIC network.** FlexRIC runs with host networking, so the gNB reaches it
+- **No RIC network.** FlexRIC runs with host networking, so the DU reaches it
   on `127.0.0.1`. The `10.0.2.0/24` network and the `10.0.2.1` / `10.0.2.10`
   addresses are oran-sc-ric's only.
 - **No amd64 emulation.** FlexRIC builds natively, so 3.1 does not apply on an
@@ -879,11 +864,11 @@ bash deploy/lab/ric/oran-sc-ric.sh down      # one RIC at a time: both use E2 SC
 bash deploy/lab/ric/flexric.sh up            # builds mec-cast-flexric the first time (minutes)
 bash deploy/lab/ric/flexric.sh emu           # optional smoke test, no radio needed
 bash deploy/lab/ric/flexric.sh status        # emu_agent's node, CONNECTED
-docker rm -f mec-cast-flexric-emu            # before the real gNB connects
+docker rm -f mec-cast-flexric-emu            # before the real DU connects
 ```
 
-Point the gNB at it. In `~/ran-configs/gnb_zmq.yaml`, replace the `e2:` block of
-3.3 with:
+Point the DU at it. In `~/ran-configs/du_e2.yaml` (3.3), set the `e2:` block
+to:
 
 ```yaml
 e2:
@@ -922,15 +907,15 @@ To go back to oran-sc-ric, restore 3.3's `e2:` addresses, then
 After a host or VM boot, with everything built:
 
 1. `bash deploy/lab/ric/oran-sc-ric.sh up`, then wait for `RMR is ready now`. Only if
-   you use E2; it must come before the gNB.
-2. `make up-local-5g RAN=1`: mec-cast, with the metrics tap.
-3. `make attach-local-5g`: host setup and the core, `ue1`, the gNB, srsUE,
-   the route.
+   you use E2 (with `DU_CONF` exported as in 3.3); it must come before the DU.
+2. `make up-local-5g RAN=1`: mec-cast, with the metrics taps.
+3. `make attach-local-5g`: host setup and the core, `ue1`, the CU, the DU,
+   srsUE, the route.
 4. `bash deploy/lab/ric/oran-sc-ric.sh status`: the node is CONNECTED. If not:
    `sleep 60 && make attach-local-5g RESTART=1`.
 5. `INFRA_HOST=10.0.2.1 bash deploy/lab/ric/oran-sc-ric.sh xapp -d`.
-6. The admin page shows four nodes: gNB, edge, `client-ue-local-0` and
-   `xapp-<host>-0`. Start runs.
+6. The admin page shows five nodes: the DU, the CU, the edge,
+   `client-ue-local-0` and `xapp-<host>-0`. Start runs.
 
 With FlexRIC ([3.9](#39-flexric-instead-of-oran-sc-ric-after-the-lab-test)),
 steps 1, 4 and 5 use `flexric.sh` instead, with `INFRA_HOST=127.0.0.1` in
@@ -938,18 +923,18 @@ step 5.
 
 Every later restart is `make attach-local-5g`: plain after the client
 container was recreated or the radio stopped, `RESTART=1` after a radio
-config change. It restarts the gNB and srsUE together, gNB first, because
-ZMQ cannot resynchronise, and always after `ue1` points at the client
-container, because srsUE opens the namespace only when it starts.
+config change. It restarts the CU, the DU and srsUE together, in that
+order, because ZMQ cannot resynchronise, and always after `ue1` points at the
+client container, because srsUE opens the namespace only when it starts.
 
 ## Stopping: the whole order
 
 From `~/mec-cast`, the reverse of the cold start. The radio goes first:
-a gNB left running keeps retrying its links to the core and the RIC and
-fills its log.
+a DU and CU left running keep retrying their links to the core and the RIC
+and fill their logs.
 
-1. `make down-local-5g`: the mec-cast containers, then srsUE and the gNB
-   (SIGINT, so the gNB writes its E2AP pcap), and `ue1` back to a plain
+1. `make down-local-5g`: the mec-cast containers, then srsUE, the DU and the
+   CU (SIGINT, so OCUDU writes its pcaps), and `ue1` back to a plain
    namespace. The database is kept; never add `-v`.
 2. `bash deploy/lab/ric/oran-sc-ric.sh down` (or `flexric.sh down`): the RIC,
    the xApp with it. Only if you used E2. A PRB cap was already reverted when
@@ -960,14 +945,14 @@ Partial stops:
 
 | To stop | Run | Start it again with |
 |---|---|---|
-| Only the gNB and srsUE, mec-cast keeps running | `bash scripts/ocudu-attach-ue.sh -S` | `make attach-local-5g` |
+| Only the radio (CU, DU, srsUE), mec-cast keeps running | `bash scripts/ocudu-attach-ue.sh -S` | `make attach-local-5g` |
 | Only the xApp | `docker restart python_xapp_runner` | `INFRA_HOST=10.0.2.1 bash deploy/lab/ric/oran-sc-ric.sh xapp -d` |
 | Only the xApp, on FlexRIC | `docker rm -f mec-cast-flexric-xapp` | `INFRA_HOST=127.0.0.1 bash deploy/lab/ric/flexric.sh xapp -d` |
 | Only mec-cast | `make down-local-5g` (takes the radio with it) | `make up-local-5g RAN=1`, then `make attach-local-5g` |
 
-The subscriber's slice lives in the core's database: `docker compose down`
-and `up` keep it, `--force-recreate` resets it to `SUBSCRIBER_DB`, which has
-no SD. Set SST 1 / SD `000001` again in the WebUI after a recreate
+The subscriber's slice lives in the core's database, which is reset to
+`SUBSCRIBER_DB` (no SD) whenever the core's container is created.
+`make attach-local-5g` sets SD `000001` again on every run
 ([1.4](#14-start-the-open5gs-core)).
 
 ## Troubleshooting
@@ -978,10 +963,11 @@ Read the symptom column first.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `permission denied … /var/run/docker.sock` | The shell predates your `docker` group membership | `newgrp docker`, or log out and in |
-| gNB exits: `Channel gain must be <= 0.0 dB for ZMQ-device` | Positive `tx_gain`/`rx_gain` in `ru_sdr` | Set both to 0 |
-| gNB never connects to the AMF | Core not up, or 10.53.1.1 not on the host yet | `docker compose ps`; `ip addr \| grep 10.53.1.1`; start the core first |
-| srsUE stops at `Attaching UE...`, no `Random Access` line | No cell: gNB not running, not started, or left over from an earlier UE session | Ctrl-C both; start gNB, wait for `gNB started`, then srsUE. `sudo ss -tnp \| grep ':200[01]'` must show both processes |
-| UE released after ~3 s; gNB log: `UE did not request a PDU session after 3000ms` | srsUE could not decode the Registration Accept | `grep -i "Decoding Failed" /tmp/ue.log` — see the next row |
+| DU exits: `Channel gain must be <= 0.0 dB for ZMQ-device` | Positive `tx_gain`/`rx_gain` in `ru_sdr` | Set both to 0 |
+| CU never connects to the AMF (`Failed to connect to AMF … Connection refused`) | Core not up, 10.53.1.1 not on the host yet, or the AMF not yet listening | `docker compose ps`; `ip addr \| grep 10.53.1.1`; `docker logs open5gs_5gc \| grep ngap_server`; then start the CU |
+| DU stuck before `DU started`, no `F1-C: Connection to CU-CP … completed` | The CU is not running | Start the CU first; `du_zmq.yaml` retries F1 until it is up |
+| srsUE stops at `Attaching UE...`, no `Random Access` line | No cell: the DU not running, not started, or left over from an earlier UE session | Ctrl-C srsUE and the DU; start the DU, wait for `DU started`, then srsUE. `sudo ss -tnp \| grep ':200[01]'` must show both processes |
+| UE released after ~3 s; CU log: `UE did not request a PDU session after 3000ms` | srsUE could not decode the Registration Accept | `grep -i "Decoding Failed" /tmp/ue.log` — see the next row |
 | `Decoding Failed (5GS tracking area identity list): Length (19) does not equal expected length 7` | The AMF advertises several TACs; srsUE handles one | Reduce the AMF `tai:` list to `tac: 7` ([1.4](#14-start-the-open5gs-core)) |
 | Core: `RRC Release` right after attach, `Cannot find IMSI in DB` | Subscriber missing or credentials differ | Fix `SUBSCRIBER_DB` or add the IMSI in the WebUI |
 | UPF: `Invalid packet [IP version:6 …]` | IPv6 router solicitations from `tun_srsue`; the session is IPv4 | Harmless; disable IPv6 in `ue1` (in `up.sh`) |
@@ -989,21 +975,21 @@ Read the symptom column first.
 | UE pings UPF but iperf3 / the edge times out | Host has no route back to the UE pool | `sudo ip route add 10.45.0.0/16 via 10.53.1.2` |
 | iperf3: `Address already in use` | A server is already running | Use it, or `pkill iperf3` |
 | Late / underflow messages, attach unstable | CPU cannot keep up with real time | Stay at 10 MHz, close other load, run OCUDU's `scripts/ocudu_performance` |
-| Admin shows the edge (and gNB) but no UE; client log `waiting for the 5G link` | srsUE or the gNB restarted, or the client container was recreated; the route or the namespace link is gone | `make attach-local-5g` ([2.4](#24-when-to-run-it-again)) |
-| `make attach-local-5g`: `gNB did not print 'gNB started'` or no PDU session | The gNB or srsUE failed to start: core down, a config error, a stale process holding the ZMQ ports | The script prints the console tail; more in `sudo tmux attach -t gnb` / `-t srsue` and `/tmp/*.console` |
+| Admin shows the edge (and the DU and CU) but no UE; client log `waiting for the 5G link` | srsUE or the DU restarted, or the client container was recreated; the route or the namespace link is gone | `make attach-local-5g` ([2.4](#24-when-to-run-it-again)) |
+| `make attach-local-5g`: `cu did not print 'CU started'`, `du did not print 'DU started'`, or no PDU session | The CU, the DU or srsUE failed to start: core down, a config error, a stale process holding the ZMQ ports | The script prints the console tail; more in `sudo tmux attach -t cu` / `-t du` / `-t srsue` and `/tmp/*.console` |
 | `5G link up` printed but no UE node or no frames | Router unreachable through the tunnel | `sudo ip netns exec ue1 ping 10.53.1.1`; check the return route |
 | Large clouds stall while pings work | GTP-U overhead exceeds the MTU | `make attach-local-5g` (sets MTU 1400) |
 | Heavy frame loss, latency climbing during a run | Offered load above cell capacity | Lower `NUM_POINTS`/`RATE_HZ`, or use a 20 MHz cell |
 | srsUE attached (`PUCCH … cqi=15` in its log) but `Device "tun_srsue" does not exist` in the client container | srsUE was started by hand before `ue1` pointed at the container | `make attach-local-5g RESTART=1` |
-| UE stops registering after a core rebuild | `--force-recreate` re-provisioned the subscriber without SD 1 | Set SST 1 / SD `000001` again in the WebUI ([1.4](#14-start-the-open5gs-core)) |
+| UE released right after `RRC Connected`; core log `No Allowed-NSSAI` | The core's container was created again and re-provisioned the subscriber without SD 1 | `make attach-local-5g` sets it; by hand, the `mongosh` line in [1.4](#14-start-the-open5gs-core) |
 | `oran-sc-ric.sh up`: `fatal error: lfstack.push` while building `rtmgr_sim` | QEMU ≥ 9.0.1 runs the amd64 Go build and crashes | Rosetta or QEMU 8.1.x ([3.1](#31-arm64-hosts-only-run-amd64-correctly)) |
 | `oran-sc-ric.sh`: `cannot write …/runs` | The containers created `runs/` as root | `sudo chown $USER: runs` |
-| `oran-sc-ric.sh status` lists no node | gNB started before the RIC, the 60 s reconnect rule, or a wrong `e2:` address | Start the RIC first; wait 60 s and restart the gNB; `addr: 10.0.2.10`, `bind_addr: 10.0.2.1` |
+| `oran-sc-ric.sh status` lists no node | The DU started before the RIC, the 60 s reconnect rule, a wrong `e2:` address, or `DU_CONF` not exported | Start the RIC first; wait 60 s and restart the radio; `addr: 10.0.2.10`, `bind_addr: 10.0.2.1` |
 | Monitor or xApp: `OSError: [Errno 98] Address already in use` | A leftover monitor or xApp holds its ports in the runner | Current `oran-sc-ric.sh` stops leftovers; otherwise `docker restart python_xapp_runner` |
-| `WF_KPM_SILENT`; submgr `RICSubscriptionFailure … Cause:6, Value 0`; gNB `Action not supported` | A metric OCUDU does not serve, or style 5 with one UE | The defaults in [3.7](#37-what-ocudu-2610-needs-from-the-e2-path); test a list with `METRICS=… KPM_SECONDS=20 oran-sc-ric.sh kpm` |
-| `WF_POLICY_NOT_APPLIED`; `control.csv` `failed,RIC_CONTROL_FAILURE` | No gNB slice matches PLMN 00101 / SST 1 / SD 1 | SD 1 on gNB, core and subscriber ([3.6](#36-ran-control-a-prb-quota)) |
+| `WF_KPM_SILENT`; submgr `RICSubscriptionFailure … Cause:6, Value 0`; DU `Action not supported` | A metric OCUDU does not serve, or style 5 with one UE | The defaults in [3.7](#37-what-ocudu-2610-needs-from-the-e2-path); test a list with `METRICS=… KPM_SECONDS=20 oran-sc-ric.sh kpm` |
+| `WF_POLICY_NOT_APPLIED`; `control.csv` `failed,RIC_CONTROL_FAILURE` | No DU slice matches PLMN 00101 / SST 1 / SD 1 | SD 1 on the DU and CU, core and subscriber ([3.6](#36-ran-control-a-prb-quota)) |
 
-Logs: gNB `/tmp/gnb.log`, srsUE `/tmp/ue.log`, core
+Logs: CU `/tmp/cu.log`, DU `/tmp/du.log`, srsUE `/tmp/ue.log`, core
 `docker logs -f open5gs_5gc`, mec-cast `mec5g logs -f`, RIC
 `docker logs ric_submgr` (subscriptions) and `oran-sc-ric.sh status`. Raise `all_level` to
 `info` in either radio config for one run when a log is silent.
@@ -1013,10 +999,12 @@ Logs: gNB `/tmp/gnb.log`, srsUE `/tmp/ue.log`, core
 - **Not a timing reference.** ZMQ is not a real-time radio: slot timing, HARQ,
   scheduler delay and throughput are not representative, and a VM adds
   scheduling jitter on top. Latency and throughput results come from the lab.
-- **Not a capacity reference.** A 10 MHz cell carried about 13 Mbit/s uplink in
-  OCUDU's own test. The default workload (5000 points at 10 Hz ≈ 4.8 Mbit/s of
-  payload) fits; above roughly 10–12 k points at 10 Hz the link saturates and
-  you measure queueing.
+- **Not a capacity reference.** OCUDU's own test carried about 13 Mbit/s
+  uplink in a 10 MHz cell. This testbed carried about 6 Mbit/s (December 2026,
+  iperf3 UDP): srsUE's ZMQ gains leave PUSCH at QPSK and an SINR near 0 dB.
+  The downlink carried 10 Mbit/s without loss. The default workload (5000
+  points at 10 Hz ≈ 4.8 Mbit/s of payload) fits, with little room; above
+  roughly 6 k points at 10 Hz the uplink saturates and you measure queueing.
 - **Not PTP-disciplined.** Everything shares one clock, so cross-host timing
   questions do not arise. The clock findings are not switched off: they
   cannot fire, because one clock cannot disagree with itself (`WF_CLOCK_SKEW`

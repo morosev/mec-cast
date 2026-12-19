@@ -1,0 +1,52 @@
+# The local 5G testbed's CU: OCUDU `ocu` (CU-CP and CU-UP in one process).
+# docs/guides/local-5g-ocudu.md. Its DU is du_zmq.yaml. Start the CU first:
+# scripts/ocudu-attach-ue.sh does. F1 needs no keys on one host: ocu listens
+# for F1-C on 127.0.10.1 and binds F1-U there, odu connects from 127.0.10.2
+# (docs/research/ocudu-26.10-observability.md, section 9).
+
+cu_cp:
+  amf:
+    addr: 10.53.1.2                 # the Open5GS AMF on the core's bridge
+    port: 38412
+    bind_addr: 10.53.1.1            # this host on that bridge; N3 binds here too
+    supported_tracking_areas:
+      - tac: 7                      # must match du_zmq.yaml's cell_cfg.tac
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+                sd: 1               # the slice RAN control names (Part 3)
+  inactivity_timer: 7200            # seconds: keep the UE's context while idle
+
+log:
+  filename: /tmp/cu.log
+  all_level: info
+  hex_max_size: 0
+
+# --- JSON metrics -> cu-collector (RAN_METRICS_WS=ws://127.0.0.1:8011) -------
+# As deploy/lab/ocudu/cu.mec-cast.yml.
+metrics:
+  enable_json: true
+  periodicity:
+    cu_up_report_period: 1000
+    cu_cp_report_period: 1000
+    executors_report_period: 1000
+    app_usage_report_period: 1000
+  layers:
+    enable_pdcp: true
+    enable_ngap: true
+    enable_rrc: true
+    enable_executor: true
+    enable_app_usage: true
+
+remote_control:
+  enabled: true
+  bind_addr: 127.0.0.1
+  port: 8011                        # the DU has 8001
+
+# Captures, for short sessions (files as ocu 26.10 names them):
+# pcap:
+#   n3_enable: true                 # /tmp/cu_ngu.pcap: every user packet on N3
+#   f1u_enable: true                # /tmp/cu_f1u.pcap: F1-U at the CU-UP
+#   f1ap_enable: true               # /tmp/cu_f1ap.pcap
+#   ngap_enable: true               # /tmp/cu_ngap.pcap

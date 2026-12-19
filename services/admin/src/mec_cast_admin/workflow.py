@@ -171,8 +171,8 @@ _ABSENCE_PROSE: dict[NodeType, tuple[str, str]] = {
     NodeType.CU: (
         "No CU collector is connected; this run will have no CU metrics (PDCP, NGAP, RRC).",
         "Deploy the cu role on the CU host with `bash deploy/lab/deploy.sh cu "
-        "<user@host>`. A testbed running OCUDU's single `gnb` binary has no "
-        "separate CU: its DU collector carries the CU's metrics too.",
+        "<user@host>` (on the local 5G testbed: `make up-local-5g RAN=1`), or "
+        "accept the run without CU metrics.",
     ),
 }
 

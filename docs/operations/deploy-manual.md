@@ -542,9 +542,9 @@ srsRAN 25.04+ and OCUDU 26.10. Every step was verified end to end on an
 OCUDU 26.10-line build on the single-host testbed
 ([guides/local-5g-ocudu.md](../guides/local-5g-ocudu.md), which also lists
 where OCUDU differs from srsRAN, in its §3.7). Rehearse an upgrade there
-before taking it to the lab. That testbed runs OCUDU's single `gnb` binary,
-so the split into `odu` and `ocu`, and the CU's own collector, are not yet
-verified.
+before taking it to the lab. That testbed runs `odu` and `ocu` split over F1
+on loopback, each with its collector, as the lab does; the lab's USRP and an
+F1 between two hosts have not run yet.
 
 **1. Configure the DU and the CU.** Merge the sections of
 [`deploy/lab/ocudu/du.mec-cast.yml`](../../deploy/lab/ocudu/du.mec-cast.yml)

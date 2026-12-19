@@ -359,16 +359,16 @@ up-ran-admin: build-ros2 ## Simulated RAN + DU collector, driven by the control 
 
 # Through make, not a bare `compose up --build`: the build args need
 # VCS_REF/VERSION exported, or the rebuild stamps every node `unknown` and
-# WF_VERSION_SKEW goes quiet. RAN=1 adds the RAN metrics tap (du-collector).
+# WF_VERSION_SKEW goes quiet. RAN=1 adds the RAN metrics taps (du-collector, cu-collector).
 up-local-5g: build-ros2 ## Pipeline over a local OCUDU + srsUE + Open5GS link (Ubuntu)
 	$(COMPOSE_5G) --profile $(MIDDLEWARE) $(if $(RAN),--profile ran) up -d --build
 	@echo "admin page: http://localhost:8099/admin   (the UE appears once it is attached)"
-	@echo "  next: make attach-local-5g   (starts the gNB and srsUE, then routes the UE)"
+	@echo "  next: make attach-local-5g   (starts the CU, the DU and srsUE, then routes the UE)"
 
 # Brings the radio up behind the UE container: host setup, ue1 -> the client's
-# netns, gNB then srsUE (in root tmux sessions `gnb` and `srsue`), the route.
-# Re-run after every client-container recreate. RESTART=1 restarts the radio
-# even when the link is up (a changed gnb_zmq.yaml, an E2 retry); MANUAL=1
+# netns, the CU, the DU, then srsUE (root tmux sessions `cu`, `du`, `srsue`),
+# the route. Re-run after every client-container recreate. RESTART=1 restarts
+# the radio even when the link is up (a changed config, an E2 retry); MANUAL=1
 # leaves the radio to you and only waits for it.
 attach-local-5g: ## Start the local-5G radio behind the UE container and route the edge over 5G
 	bash scripts/ocudu-attach-ue.sh $(if $(RESTART),-R) $(if $(MANUAL),-n)
