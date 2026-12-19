@@ -77,6 +77,30 @@ per-UE throughput, and the scheduler's own delays (`sr_to_pusch_delay`,
 `pusch_harq_delay`, `crc_delay`); from the CU, PDCP volumes, drops and
 latencies.
 
+## Trace records
+
+The OCUDU fork's exporter (`mec_cast_trace` in the DU and CU configs) sends the
+per-packet records of [ran/trace/format.md](../trace/format.md) — grants, CRCs,
+MAC SDUs, PDCP SDUs with their fingerprints, bearers — as UDP datagrams to its
+host's collector. A second thread receives them, apart from the metrics loop:
+
+- **Kept per run:** while a run is recorded, every datagram goes to
+  `<run>/ran-du/trace.rtr` (or `ran-cu/`), framed as format.md defines and
+  uncompressed (about 130 kB/s from the DU at the local testbed's load).
+  `python3 ran/trace/records.py --dump FILE` prints one.
+- **Checked first:** each datagram is decoded under format.md's rules
+  (`src/trace.rs`, held to `ran/trace/record_vectors.json` by
+  `tests/trace_vectors.rs`); a malformed one is counted and not kept.
+- **Counted:** in the status to the admin, `trace_datagrams`,
+  `trace_records`, `trace_lost` (gaps in the exporter's `seq`),
+  `trace_exporter_dropped` (its own queues' drops), `trace_malformed`,
+  `trace_streams` (more than one: the DU or CU restarted) and
+  `trace_write_errors`; in params, `trace_bind` and `trace_build`, the
+  exporter's build. A rise during a run raises `WF_TRACE_LOSS`.
+
+With no exporter sending, the tap stays idle and the run has an empty
+`trace.rtr`.
+
 ## Run
 
 ```bash
@@ -92,6 +116,7 @@ cargo run --release -p ran-collector
 | `RAN_METRICS_SOURCE` | `auto` | `udp`, `ws`, or `auto` (both, lock onto the first to deliver). The lab compose files set `ws` |
 | `RAN_METRICS_ADDR` | `0.0.0.0:55555` | UDP bind address |
 | `RAN_METRICS_WS` | `127.0.0.1:8001` (du), `127.0.0.1:8011` (cu) | The component's `remote_control`, `host:port` or `ws://` URL |
+| `RAN_TRACE_ADDR` | `127.0.0.1:55610` (du), `127.0.0.1:55611` (cu) | Where the OCUDU fork's trace records arrive ([below](#trace-records)); `off` switches the trace tap off |
 | `PTP_DEVICE` | — | PHC for `ptp.reliable`, e.g. `/dev/ptp0`; needs the `linux-ptp` build |
 | `RUN_ID` | `dev-run` | Experiment id — must match the other roles; ignored under the admin |
 | `RUNS_DIR` | `runs` | Base directory; each run writes `<RUNS_DIR>/<run_id>/ran-du/` (or `ran-cu/`) |

@@ -565,3 +565,35 @@ class TestPacketTaps:
         registry = Registry()
         join(registry, NodeType.CLIENT, "ue01", streaming=True)
         assert "WF_PKT_ABSENT" not in codes(registry, make_run())
+
+
+class TestTraceRecords:
+    def _collector(self, registry: Registry, before: dict, after: dict) -> None:
+        join(registry, NodeType.DU, "ran01", counters=before)
+        registry.snapshot_counters()
+        registry.on_status(
+            "du-ran01-0",
+            StatusPayload(
+                node_type=NodeType.DU,
+                state=NodeState.RUNNING,
+                run_id=make_run().run_id,
+                counters=after,
+            ),
+        )
+
+    def test_lost_trace_records_are_reported(self):
+        registry = Registry()
+        self._collector(
+            registry,
+            {"datagrams": 3, "trace_lost": 0, "trace_exporter_dropped": 4},
+            {"datagrams": 9, "trace_lost": 2, "trace_exporter_dropped": 4},
+        )
+        found = {f.code: f for f in diagnose(registry, make_run())}
+        assert "WF_TRACE_LOSS" in found
+        assert "trace_lost 2" in found["WF_TRACE_LOSS"].message
+        assert "trace_exporter_dropped" not in found["WF_TRACE_LOSS"].message
+
+    def test_a_collector_without_trace_counters_is_not_reported(self):
+        registry = Registry()
+        self._collector(registry, {"datagrams": 3}, {"datagrams": 9})
+        assert "WF_TRACE_LOSS" not in codes(registry, make_run())

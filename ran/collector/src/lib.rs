@@ -25,6 +25,7 @@
 use mec_cast_telemetry::admin;
 pub mod normalise;
 pub mod source;
+pub mod trace;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -76,6 +77,15 @@ impl RanNode {
         }
     }
 
+    /// Where this component's trace exporter sends unless RAN_TRACE_ADDR
+    /// says otherwise (deploy/local-5g/*_zmq.yaml, deploy/lab/ocudu/*.mec-cast.yml).
+    pub fn default_trace_addr(self) -> &'static str {
+        match self {
+            RanNode::Du => trace::DEFAULT_DU_ADDR,
+            RanNode::Cu => trace::DEFAULT_CU_ADDR,
+        }
+    }
+
     /// Where this component's `remote_control` listens unless
     /// RAN_METRICS_WS says otherwise.
     pub fn default_ws(self) -> &'static str {
@@ -112,6 +122,9 @@ pub struct CollectorConfig {
     /// Flush the KPI batch at this interval (or at `max_batch`).
     pub flush_interval: Duration,
     pub max_batch: usize,
+    /// The OCUDU fork's trace records (`RAN_TRACE_ADDR`): each run keeps them
+    /// in `trace.rtr`. `None` when switched off.
+    pub trace: Option<trace::TraceTap>,
 }
 
 impl CollectorConfig {
@@ -126,6 +139,7 @@ impl CollectorConfig {
             log_metrics: true,
             flush_interval: Duration::from_secs(1),
             max_batch: 100,
+            trace: None,
         }
     }
 }
@@ -266,6 +280,8 @@ pub struct RunReport {
     pub batches_posted: u64,
     pub post_failures: u64,
     pub samples_written: u64,
+    /// The trace records' accounting, when the collector has a trace tap.
+    pub trace: trace::TraceStats,
 }
 
 /// Build one logging-service entry from a raw metrics datagram.
@@ -382,6 +398,8 @@ pub struct RunSession {
     last_throughput: Option<(f64, f64)>,
     /// OCUDU's DU UE index -> (cell, RNTI), so its RLC rows name the RNTI.
     ue_index: normalise::UeIndex,
+    /// The trace tap, recording into this run's `trace.rtr` until `stop`.
+    trace: Option<trace::TraceTap>,
     report: RunReport,
 }
 
@@ -445,7 +463,18 @@ impl RunSession {
             writeln!(kpi, "{}", normalise::KPI_CSV_HEADER)?;
         }
 
+        // The trace records are kept beside the reports. A file that cannot
+        // be opened costs the trace, not the run.
+        let trace = cfg.trace.as_ref().and_then(|t| match t.start(&out_dir) {
+            Ok(()) => Some(t.clone()),
+            Err(e) => {
+                eprintln!("[ran-collector] cannot open {}: {e}", trace::FILE_NAME);
+                None
+            }
+        });
+
         Ok(Self {
+            trace,
             run_id: run_id.to_string(),
             node: cfg.node,
             out_dir,
@@ -486,6 +515,9 @@ impl RunSession {
         let mut report = self.report;
         report.batches_posted = self.batcher.batches_posted;
         report.post_failures = self.batcher.post_failures;
+        if let Some(t) = &self.trace {
+            report.trace = t.stats();
+        }
         report
     }
 
@@ -570,6 +602,9 @@ impl RunSession {
             let _ = raw.flush();
         }
         let mut report = self.report();
+        if let Some(t) = self.trace.take() {
+            report.trace = t.stop();
+        }
         drop(self.sender);
         report.samples_written = self.handle.shutdown().samples_written;
         report
@@ -644,6 +679,7 @@ pub fn run_with_admin(
                     source.as_ref(),
                     cfg.logging_state(),
                     idle_datagrams,
+                    cfg.trace.as_ref(),
                     serde_json::json!({}),
                 );
             }
@@ -664,6 +700,7 @@ pub fn run_with_admin(
                     source.as_ref(),
                     cfg.logging_state(),
                     idle_datagrams,
+                    cfg.trace.as_ref(),
                     report_json(&report),
                 );
             }
@@ -690,6 +727,7 @@ pub fn run_with_admin(
                 source.as_ref(),
                 cfg.logging_state(),
                 idle_datagrams,
+                cfg.trace.as_ref(),
                 serde_json::json!({}),
             );
         }
@@ -720,6 +758,15 @@ fn accumulate(mut total: RunReport, one: RunReport) -> RunReport {
     total.batches_posted += one.batches_posted;
     total.post_failures += one.post_failures;
     total.samples_written += one.samples_written;
+    let (t, o) = (&mut total.trace, one.trace);
+    t.datagrams += o.datagrams;
+    t.records += o.records;
+    t.malformed += o.malformed;
+    t.lost += o.lost;
+    t.exporter_dropped += o.exporter_dropped;
+    t.streams += o.streams;
+    t.bytes_written += o.bytes_written;
+    t.write_errors += o.write_errors;
     total
 }
 
@@ -731,12 +778,17 @@ fn report_json(report: &RunReport) -> Value {
         "malformed": report.malformed,
         "batches_posted": report.batches_posted,
         "post_failures": report.post_failures,
+        "trace_datagrams": report.trace.datagrams,
+        "trace_records": report.trace.records,
+        "trace_lost": report.trace.lost,
+        "trace_exporter_dropped": report.trace.exporter_dropped,
     })
 }
 
 /// Peers are the UEs in the last metrics datagram; until one has been parsed
 /// there are none to report.
 #[cfg(feature = "admin")]
+#[allow(clippy::too_many_arguments)]
 fn send_status(
     handle: &admin::AdminHandle,
     node: RanNode,
@@ -744,6 +796,7 @@ fn send_status(
     source: &dyn MetricsSource,
     logging: &str,
     idle_datagrams: u64,
+    trace: Option<&trace::TraceTap>,
     report: Value,
 ) {
     // `bind` predates the WebSocket source and stays: it is what an operator
@@ -767,13 +820,18 @@ fn send_status(
     params["logging"] = json!(logging);
     // The admin's manifest names each participant's directory from this.
     params["out_leaf"] = json!(node.leaf());
+    if let Some(t) = trace {
+        // Where the exporter must send, and which build is sending.
+        params["trace_bind"] = json!(t.local_addr().to_string());
+        params["trace_build"] = json!(t.build());
+    }
     if let Some(active) = session {
         let (enabled, error) = active.ptp_status();
         params["ptp_enabled"] = json!(enabled);
         params["ptp_error"] = json!(error);
         params["out_dir"] = json!(active.out_dir().display().to_string());
     }
-    let (state, run_id, counters) = match session {
+    let (state, run_id, mut counters) = match session {
         Some(active) => {
             let r = active.report();
             ("running", Some(active.run_id()), {
@@ -797,6 +855,10 @@ fn send_status(
             json!({"datagrams": idle_datagrams, "malformed": 0}),
         ),
     };
+    // Running, the run's trace accounting; idle, the process's.
+    if let Some(t) = trace {
+        t.stats().counters(&mut counters);
+    }
     handle.status(admin::status_payload(
         node.as_str(),
         state,

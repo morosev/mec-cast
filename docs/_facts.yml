@@ -92,6 +92,8 @@ ports:
   ran_metrics_udp: {port: 55555, proto: udp, note: "a RAN collector binds this for srsRAN <= 24.x (RAN_METRICS_ADDR), set in its metrics.addr/port; OCUDU does not push UDP"}
   du_remote_control: {port: 8001, proto: ws, note: "OCUDU's remote_control WebSocket on the DU host (odu), loopback; du-collector connects and sends metrics_subscribe (RAN_METRICS_WS)"}
   cu_remote_control: {port: 8011, proto: ws, note: "the CU's (ocu) remote_control, off OCUDU's default 8001 so a DU and a CU can share a host (deploy/lab/ocudu/cu.mec-cast.yml); cu-collector connects"}
+  du_trace:       {port: 55610, proto: udp, note: "the DU's (odu) mec_cast_trace exporter sends here, loopback; du-collector binds it (RAN_TRACE_ADDR) and keeps each run's records in ran-du/trace.rtr"}
+  cu_trace:       {port: 55611, proto: udp, note: "the CU's (ocu) mec_cast_trace exporter, off the DU's port so both can share a host; cu-collector binds it, ran-cu/trace.rtr"}
   ric_e2:         {port: 36421, proto: sctp, note: "near-RT RIC E2 on the infra host, one RIC at a time (ADR-0012): oran-sc-ric e2term, published by deploy/lab/ric/oran-sc-ric.override.yml, or FlexRIC nearRT-RIC on the host network (deploy/lab/ric/flexric.sh); needs the sctp kernel module"}
   flexric_e42:    {port: 36422, proto: sctp, note: "FlexRIC nearRT-RIC E42, where xApps connect; host network, same host (mec-cast-e2-bridge)"}
   sim_e2:         {port: 8002, proto: ws, note: "ran-sim's E2 feed for the xApp's sim adapter (local only; deploy/compose/ran.yml)"}
@@ -114,6 +116,7 @@ env:
   RAN_METRICS_SOURCE: {default: "auto", note: "RAN collector only: udp | ws | auto. The lab compose files set ws: auto would also bind UDP 55555, which a second collector on the host would find taken"}
   RAN_METRICS_ADDR:   {default: "0.0.0.0:55555", note: "RAN collector only: the UDP bind (srsRAN <= 24.x)"}
   RAN_METRICS_WS:     {default: "127.0.0.1:8001 (du) / 127.0.0.1:8011 (cu)", note: "RAN collector only: the component's remote_control, host:port or ws:// URL"}
+  RAN_TRACE_ADDR:     {default: "127.0.0.1:55610 (du) / 127.0.0.1:55611 (cu)", note: "RAN collector only: the UDP bind for the OCUDU fork's trace records; off disables the trace tap"}
   MECLOG_BUILD_CONTEXT: {default: "../../services/logging", note: "compose build context for the logging service"}
   INFRA_HOST:  {default: null, note: "lab only, REQUIRED for ue/edge/du/cu/relay. The infra HOST, which serves logging :8000 and the admin :8099 -- not one service. Called LOGGING_HOST until 2026-08-30, when the admin moved off the edge and the old name covered half of what it addresses; deploy.sh still accepts it once, with a notice"}
   EDGE_HOST:   {default: null, note: "lab only, REQUIRED for ue. The edge host, where the UE dials the middleware's centre (Zenoh router or Fast DDS Discovery Server)"}

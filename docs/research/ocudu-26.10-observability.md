@@ -436,3 +436,9 @@ fixtures `srsran_26.10.0.lab.jsonl` (DU) and `srsran_26.10.0.cu.lab.jsonl` (CU).
     no slot;
   - the bearer records, sent at attach before anyone listened, are now repeated every
     second.
+- **Through ran-collector** (the `trace.rtr` of a 30 s robotics run, 5 000-point clouds at
+  10 Hz over DDS/UDP, uplink saturated): DU 3 818 datagrams and 94 636 records, CU 3 746
+  and 13 543, with no datagram lost, no queue drop and none malformed. Every packet on the
+  UE's tun interface downlink (4 527) had its `PDCP_DL`; uplink 8 749 of 8 910 had their
+  `PDCP_UL`. The other 161 were all sent in the run's last 0.5 s and were still queued
+  for the saturated uplink (p95 0.47 s from the UE to the CU-UP) when the run stopped.

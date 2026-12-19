@@ -182,6 +182,7 @@ nothing.
 | `WF_DU_SILENT`, `WF_CU_SILENT` | The collector is listening (UDP or WebSocket) but its DU (or CU) is sending nothing |
 | `WF_PKT_DROPS` | A packet tap is losing rows during a run: the kernel dropped packets (`kernel_drops`) or the run files failed (`write_errors`). Lost packets cannot be joined to the other taps |
 | `WF_PKT_SILENT` | A packet tap is recording but its interface carries no packets: the wrong `TRACE_IFACE`, or the wrong network namespace |
+| `WF_TRACE_LOSS` | A DU or CU collector is losing the fork's trace records during a run: the exporter's queues overflowed (`trace_exporter_dropped`), datagrams were lost on the way (`trace_lost`), some failed to decode (`trace_malformed`), or `trace.rtr` failed to write (`trace_write_errors`) |
 | `WF_XAPP_NO_E2` | The E2 xApp is up but the RIC has no E2 node connected |
 | `WF_KPM_SILENT` | The xApp is subscribed but no KPM indications arrive |
 | `WF_RAN_SOURCES_DISAGREE` | The JSON tap and the xApp's KPM disagree on UE throughput by more than 25 % — a real disagreement or a wrong KPM unit ([ran/schema](../../ran/schema/metrics.md)) |

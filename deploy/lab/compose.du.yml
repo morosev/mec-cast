@@ -55,6 +55,8 @@ services:
       RAN_METRICS_ADDR: 0.0.0.0:${METRICS_PORT:-55555}
       # network_mode: host, so the DU's remote_control is on loopback.
       RAN_METRICS_WS: ${RAN_METRICS_WS:-127.0.0.1:8001}
+      # The fork's trace records (mec_cast_trace in the DU config): empty = 127.0.0.1:55610; off = none.
+      RAN_TRACE_ADDR: ${RAN_TRACE_ADDR:-}
     volumes:
       - ../../runs:/runs
     devices:

@@ -734,6 +734,40 @@ def diagnose(
                 )
             )
 
+    # --- the OCUDU fork's trace records, at the DU and CU collectors -------
+    for collector in ran_collectors:
+        if collector.state != NodeState.RUNNING:
+            continue
+        lost = [
+            k
+            for k in (
+                "trace_lost",
+                "trace_exporter_dropped",
+                "trace_malformed",
+                "trace_write_errors",
+            )
+            if _rising(collector, k)
+        ]
+        if lost:
+            findings.append(
+                Finding(
+                    "WF_TRACE_LOSS",
+                    "warn",
+                    collector.node_id,
+                    f"{collector.node_id} is losing trace records: "
+                    + ", ".join(f"{k} {collector.counters.get(k)}" for k in lost)
+                    + ". Packets whose records are missing cannot be followed through the "
+                    + collector.node_type.value.upper()
+                    + ".",
+                    "trace_exporter_dropped: the exporter's queues in odu/ocu overflowed; raise "
+                    "mec_cast_trace.queue_size or lower flush_period_ms. trace_lost: datagrams "
+                    "were lost on the way to the collector; check it runs on the same host. "
+                    "trace_malformed: the exporter's format version differs from the "
+                    "collector's. trace_write_errors: the run directory's disk is full.",
+                    zone=zone_of(collector),
+                )
+            )
+
     # --- packet taps ------------------------------------------------------
     for tap in taps:
         if tap.state != NodeState.RUNNING:

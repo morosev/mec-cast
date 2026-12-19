@@ -11,6 +11,10 @@
 //!   RAN_METRICS_WS      the DU's or CU's `remote_control` WebSocket,
 //!                       host:port or ws:// URL (default 127.0.0.1:8001 for
 //!                       the DU, 127.0.0.1:8011 for the CU)
+//!   RAN_TRACE_ADDR      where the OCUDU fork's trace records arrive (UDP;
+//!                       default 127.0.0.1:55610 for the DU, 127.0.0.1:55611
+//!                       for the CU; `off` switches the trace tap off). Each
+//!                       run keeps them in <run>/ran-<node>/trace.rtr
 //!   PTP_DEVICE          PHC for ptp.reliable, e.g. /dev/ptp0 (optional)
 //!   RAN_RAW_REPORTS     keep every report in <run>/ran-<node>/reports.jsonl (default 1)
 //!   RAN_LOGGING         send every report to the logging service (default 1;
@@ -59,6 +63,14 @@ fn main() -> std::io::Result<()> {
     );
     cfg.log_metrics = !matches!(env("RAN_LOGGING").as_deref(), Some("0" | "false" | "no"));
 
+    let stop = Arc::new(AtomicBool::new(false));
+    let trace_addr = env("RAN_TRACE_ADDR").unwrap_or_else(|| node.default_trace_addr().into());
+    if !matches!(trace_addr.as_str(), "off" | "0" | "false" | "no") {
+        let tap = ran_collector::trace::TraceTap::spawn(&trace_addr, Arc::clone(&stop))?;
+        eprintln!("[ran-collector] trace records on udp {}", tap.local_addr());
+        cfg.trace = Some(tap);
+    }
+
     let metrics = source::open(kind, &udp, &ws)?;
     eprintln!(
         "[ran-collector] node={} source={} udp={udp} ws={ws} (run_id={run_id}) logging={}",
@@ -67,13 +79,13 @@ fn main() -> std::io::Result<()> {
         cfg.logging_state()
     );
 
-    let stop = Arc::new(AtomicBool::new(false));
     {
         let stop = Arc::clone(&stop);
         ctrlc_handler(move || stop.store(true, Ordering::SeqCst));
     }
 
     let admin_url = std::env::var("ADMIN_URL").unwrap_or_default();
+    let trace = cfg.trace.clone();
     let report = if admin_url.is_empty() {
         run(metrics, cfg, &stop)?
     } else {
@@ -96,6 +108,10 @@ fn main() -> std::io::Result<()> {
             run(metrics, cfg, &stop)?
         }
     };
+    stop.store(true, Ordering::SeqCst);
+    if let Some(t) = trace {
+        t.join();
+    }
     eprintln!("[ran-collector] done: {report:?}");
     Ok(())
 }
