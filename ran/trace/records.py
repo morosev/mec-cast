@@ -48,6 +48,8 @@ FLAG_RBG = (
 FLAG_OLLA = 0x02  # a grant's olla_cdb is set
 FLAG_SINR = 0x04  # a CRC's sinr_cdb is set
 FLAG_FP = 0x08  # a PDCP record's fp is set
+FLAG_EVM = 0x10  # a PUSCH_PHY's evm_x1000 is set
+FLAG_TA = 0x20  # a PUSCH_PHY's ta_ns is set
 
 #: The slot of a record, 4 bytes: SFN, slot index in the frame, numerology.
 SLOT = [("sfn", "H"), ("slot", "B"), ("mu", "B")]
@@ -201,6 +203,24 @@ TYPES: dict[int, tuple[str, list[tuple[str, str]]]] = {
         ],
     ),
     16: ("DROPS", [("ring", "H"), ("_pad", "H"), ("dropped", "I"), ("pushed", "I")]),
+    17: (
+        "PUSCH_PHY",
+        SLOT
+        + [
+            ("rnti", "H"),
+            ("harq_id", "B"),
+            ("crc_ok", "B"),
+            ("nof_cb", "H"),
+            ("nof_cb_decoded", "H"),
+            ("ldpc_iters_x100", "H"),
+            ("ldpc_iters_max", "B"),
+            ("_pad", "B"),
+            ("sinr_cdb", "h"),
+            ("evm_x1000", "H"),
+            ("ta_ns", "i"),
+            ("t_start_ns", "q"),
+        ],
+    ),
 }
 
 BY_NAME = {name: tid for tid, (name, _) in TYPES.items()}
@@ -636,6 +656,26 @@ EXAMPLES: list[dict[str, Any]] = [
         "dropped": 17,
         "pushed": 90_211,
     },
+    {
+        "type": "PUSCH_PHY",
+        "cell": 0,
+        "flags": FLAG_SINR | FLAG_EVM | FLAG_TA,
+        "t_ns": T0 + 5_400_000,
+        "sfn": 517,
+        "slot": 9,
+        "mu": 0,
+        "rnti": 0x4601,
+        "harq_id": 2,
+        "crc_ok": 1,
+        "nof_cb": 3,
+        "nof_cb_decoded": 3,
+        "ldpc_iters_x100": 233,
+        "ldpc_iters_max": 4,
+        "sinr_cdb": -37,
+        "evm_x1000": 412,
+        "ta_ns": -130,
+        "t_start_ns": T0 + 4_100_000,
+    },
 ]
 
 
@@ -679,7 +719,14 @@ def vectors() -> dict[str, Any]:
         {
             "name": "an_unknown_type_is_skipped",
             "hex": encode_datagram(
-                SOURCE_CU_UP, 1, 0, T0, [unknown, encode_record(EXAMPLES[-1])]
+                SOURCE_CU_UP,
+                1,
+                0,
+                T0,
+                [
+                    unknown,
+                    encode_record(next(e for e in EXAMPLES if e["type"] == "DROPS")),
+                ],
             ).hex(),
             "source": SOURCE_CU_UP,
             "stream_id": 1,

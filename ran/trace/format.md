@@ -35,13 +35,13 @@ section:
 | `enabled` | `false` | Send records. Off, each hook costs one atomic load |
 | `addr`, `port` | `127.0.0.1`, `55610` | Where the datagrams go. mec-cast's configs give the DU 55610 and the CU 55611, so both can share a host |
 | `flush_period_ms` | 5 | How often the sender drains the queues |
-| `queue_size` | 16384 | Records each of the four queues holds before it drops |
+| `queue_size` | 16384 | Records each of the five queues holds before it drops |
 | `max_datagram` | 8192 | Largest datagram, in bytes |
-| `sched`, `mac`, `pdcp`, `bearer` | `true` | The layers: the slot clock, grants and scheduler events; `MAC_SDU`; the PDCP records; the bearer records |
+| `sched`, `mac`, `pdcp`, `bearer`, `phy` | `true` | The layers: the slot clock, grants and scheduler events; `MAC_SDU`; the PDCP records; the bearer records; `PUSCH_PHY` |
 
-- **Queues.** Four bounded lock-free queues (`DROPS`' `ring`): 0 the slot
+- **Queues.** Five bounded lock-free queues (`DROPS`' `ring`): 0 the slot
   clock, grants and scheduler events; 1 `MAC_SDU`; 2 the PDCP records; 3 the
-  bearer records. A hook encodes its record in place and try-pushes it; a full
+  bearer records; 4 `PUSCH_PHY`. A hook encodes its record in place and try-pushes it; a full
   queue drops it and counts it. No hook allocates, locks or blocks.
 - **The sender** is one thread, outside OCUDU's executors. Each second it adds
   a `STREAM` record, a `DROPS` record per queue, and the latest bearer records
@@ -103,6 +103,8 @@ section:
 | `0x02` | `OLLA` | A grant's `olla_cdb` holds the link adaptation offset |
 | `0x04` | `SINR` | A CRC's `sinr_cdb` holds the PUSCH SINR |
 | `0x08` | `FP` | A PDCP record's `fp` holds the SDU's fingerprint |
+| `0x10` | `EVM` | A `PUSCH_PHY`'s `evm_x1000` holds the PUSCH's EVM |
+| `0x20` | `TA` | A `PUSCH_PHY`'s `ta_ns` holds the time alignment measured |
 
 **Decoding.** A decoder reads `len` from each record and goes on from there:
 - a type it does not know is skipped;
@@ -149,6 +151,7 @@ section:
 | 14 | `PDCP_DL` | CU-UP | PDCP TX, to F1-U; the discard timer | PDU sent; SDU discarded |
 | 15 | `CU_BEARER` | CU-UP | PDU session and DRB setup | DRB set up or changed |
 | 16 | `DROPS` | both | the sender | ring, every second |
+| 17 | `PUSCH_PHY` | DU | the upper PHY's PUSCH data result | PUSCH decoded |
 
 The hooks' places in the code, and the threads they run on, are in
 [the research note's §5–§7](../../docs/research/ocudu-26.10-observability.md#6-hook-sites).
@@ -286,6 +289,28 @@ A DRB as the CU-UP set it up: its `pdu_session` and `drb`; N3's tunnels,
 `n3_peer_teid` (the UPF's); and F1-U's, `f1u_ul_teid` (the CU-UP's) and
 `f1u_dl_teid` (the DU's, 0 until the DU's tunnel is known).
 
+### `PUSCH_PHY`
+
+The upper PHY's view of one PUSCH, as it hands the data result to the MAC;
+the scheduler's `CRC` for the same PUSCH comes after it. The slot is the
+PUSCH's. The PHY knows neither the UE index nor the DU's cell index (`ue`
+is `0xffff`, `cell` `0xff`), so it joins `CRC` and `UL_GRANT` on `rnti`,
+`harq_id` and slot.
+
+| Field | Meaning |
+|---|---|
+| `crc_ok` | 1 when the transport block's CRC passed |
+| `nof_cb`, `nof_cb_decoded` | The codeword's codeblocks, and those the LDPC decoder ran on |
+| `ldpc_iters_x100`, `ldpc_iters_max` | The mean LDPC iterations per decoded codeblock, ×100; the most |
+| `sinr_cdb` | The SINR, centi-dB, with the `SINR` flag |
+| `evm_x1000` | The EVM, ×1000, with the `EVM` flag |
+| `ta_ns` | The time alignment measured, ns, with the `TA` flag |
+| `t_start_ns` | When the PHY set the PUSCH's processing up; `t_ns` − `t_start_ns` is its decode time |
+
+On the local testbed, 16 084 of 16 085 `CRC`s had their `PUSCH_PHY`, with
+the same outcome and SINR; decode time p50 75 µs, p95 106 µs; no record
+carried EVM, which the PHY did not measure there.
+
 ### `DROPS`
 
 One ring's counters since the stream began: `pushed` records, and `dropped`,
@@ -299,8 +324,9 @@ pkt-tap UE ─fp─ … F1-U (TEID, PDCP SN) ─ DU_BEARER ─ MAC_SDU (RLC SN, 
                 F1-U (TEID, PDCP SN) ─ CU_BEARER ─ PDCP_UL (COUNT, fp) ─fp─ N3, N6
 ```
 
-- **A grant and its outcome:** `UL_GRANT` and `CRC`, or `DL_GRANT` and
-  `HARQ_ACK` k1 slots later, on cell, `rnti`, `harq_id` and slot.
+- **A grant and its outcome:** `UL_GRANT`, `PUSCH_PHY` and `CRC`, or
+  `DL_GRANT` and `HARQ_ACK` k1 slots later, on cell, `rnti`, `harq_id` and
+  slot.
 - **A TB and its contents:** `MAC_SDU` and the grant on the same cell, `rnti`,
   `harq_id` and slot.
 - **An RLC PDU and its packet:** the PDCP SN in `snap` and, through
@@ -548,5 +574,26 @@ its own.
 | 18 | — | padding |
 | 20 | `dropped` | u32 |
 | 24 | `pushed` | u32 |
+
+#### 17 `PUSCH_PHY`, 48 bytes
+
+| Offset | Field | Type |
+|---|---|---|
+| 0 | header | 16 bytes |
+| 16 | `sfn` | u16 |
+| 18 | `slot` | u8 |
+| 19 | `mu` | u8 |
+| 20 | `rnti` | u16 |
+| 22 | `harq_id` | u8 |
+| 23 | `crc_ok` | u8 |
+| 24 | `nof_cb` | u16 |
+| 26 | `nof_cb_decoded` | u16 |
+| 28 | `ldpc_iters_x100` | u16 |
+| 30 | `ldpc_iters_max` | u8 |
+| 31 | — | padding |
+| 32 | `sinr_cdb` | i16 |
+| 34 | `evm_x1000` | u16 |
+| 36 | `ta_ns` | i32 |
+| 40 | `t_start_ns` | i64 |
 
 <!-- records.py tables: end -->

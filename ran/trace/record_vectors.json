@@ -16,7 +16,8 @@
   "PDCP_UL": 48,
   "PDCP_DL": 48,
   "CU_BEARER": 36,
-  "DROPS": 28
+  "DROPS": 28,
+  "PUSCH_PHY": 48
  },
  "records": [
   {
@@ -319,6 +320,31 @@
     "pushed": 90211
    },
    "hex": "10001c00ffffff00152746ee119ef218020000001100000063600100"
+  },
+  {
+   "name": "pusch_phy",
+   "fields": {
+    "type": "PUSCH_PHY",
+    "ue": 65535,
+    "cell": 0,
+    "flags": 52,
+    "t_ns": 1797673000128856789,
+    "sfn": 517,
+    "slot": 9,
+    "mu": 0,
+    "rnti": 17921,
+    "harq_id": 2,
+    "crc_ok": 1,
+    "nof_cb": 3,
+    "nof_cb_decoded": 3,
+    "ldpc_iters_x100": 233,
+    "ldpc_iters_max": 4,
+    "sinr_cdb": -37,
+    "evm_x1000": 412,
+    "ta_ns": -130,
+    "t_start_ns": 1797673000127556789
+   },
+   "hex": "11003000ffff0034d5c2fdb2119ef218050209000146020103000300e9000400dbff9c017effffffb5ece9b2119ef218"
   }
  ],
  "datagrams": [

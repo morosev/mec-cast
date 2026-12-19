@@ -52,6 +52,7 @@ enum Kind {
     U16,
     I16,
     U32,
+    I32,
     U64,
     I64,
     /// `snap`: hex, cut to the record's `snap_len`.
@@ -65,7 +66,7 @@ impl Kind {
         match self {
             Kind::U8 | Kind::I8 => 1,
             Kind::U16 | Kind::I16 => 2,
-            Kind::U32 => 4,
+            Kind::U32 | Kind::I32 => 4,
             Kind::U64 | Kind::I64 => 8,
             Kind::Snap(n) | Kind::Text(n) => n,
         }
@@ -194,6 +195,14 @@ const TYPES: &[(u16, &str, Body)] = &[
             ("dropped", U32),
             ("pushed", U32)
         ),
+    ),
+    (
+        17,
+        "PUSCH_PHY",
+        body!(slot; ("rnti", U16), ("harq_id", U8), ("crc_ok", U8), ("nof_cb", U16),
+        ("nof_cb_decoded", U16), ("ldpc_iters_x100", U16), ("ldpc_iters_max", U8),
+        ("_pad", U8), ("sinr_cdb", I16), ("evm_x1000", U16), ("ta_ns", I32),
+        ("t_start_ns", I64)),
     ),
 ];
 
@@ -375,6 +384,7 @@ pub fn fields(rec: &Record<'_>) -> Option<Map<String, Value>> {
             U16 => json!(u16_at(b, at)),
             I16 => json!(u16_at(b, at) as i16),
             U32 => json!(u32_at(b, at)),
+            I32 => json!(u32_at(b, at) as i32),
             U64 => json!(u64_at(b, at)),
             I64 => json!(i64_at(b, at)),
             Snap(n) => {
