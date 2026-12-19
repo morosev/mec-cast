@@ -74,15 +74,19 @@ services:
       -p reliability:=${RELIABILITY:-reliable}
       -p qos_depth:=${QOS_DEPTH:-10}
     environment:
-      # Zenoh or Fast DDS (ADR-0013). Loopback: the centre runs beside this
-      # node under network_mode: host.
+      # Zenoh or Fast DDS (ADR-0013). The centre runs beside this node under
+      # network_mode: host.
       MIDDLEWARE: ${MIDDLEWARE:-zenoh}
       MIDDLEWARE_LINK: ${MIDDLEWARE_LINK:-}
       # Fast DDS over UDP, large samples: message size and the reliable
       # writers' heartbeat (deploy/docker/middleware/middleware-env.sh).
       DDS_MAX_MESSAGE_SIZE: ${DDS_MAX_MESSAGE_SIZE:-}
       DDS_HEARTBEAT_MS: ${DDS_HEARTBEAT_MS:-}
-      MIDDLEWARE_HOST: 127.0.0.1
+      # The centre (router or discovery server) listens on every address; this
+      # node reaches it on N6, the one address DDS_INTERFACES lets Fast DDS use.
+      # On 127.0.0.1 the edge's discovery never left the host and the UE never
+      # learnt of it: every DDS sample stayed on the UE.
+      MIDDLEWARE_HOST: ${N6_ADDR:-10.53.1.1}
       # none | gpcc (ADR-0014): the clouds arrive, and the result leaves,
       # G-PCC coded. A run's `codec` parameter overrides it.
       CODEC: ${CODEC:-}
