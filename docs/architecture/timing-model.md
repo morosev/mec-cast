@@ -112,6 +112,31 @@ negative one-way delay is impossible, so the recorder counts them and the
 admin raises `WF_CLOCK_SKEW`. That fires after a run is already
 contaminated. `verify-ptp.sh --peer <host>` is the pre-flight equivalent.
 
+## Stamps along the RAN path
+
+Packet tracing ([ADR-0016](adr/0016-packet-level-ran-tracing.md)) adds a
+stamp per packet at each point it crosses. trace-join names them as stages:
+
+| Stage | Taken | By | Clock |
+|---|---|---|---|
+| `ue` | The packet crossed the UE's modem interface | `pkt-tap`, kernel timestamp | UE host |
+| `du_first`, `du_done` | Uplink: its first RLC segment demultiplexed; the PDU complete. Downlink: its first segment in a TB | the fork's exporter (`MAC_SDU`, grants, HARQ) | DU host |
+| `f1u` | F1-U, at the DU or the CU host | `pkt-tap` | that host |
+| `cu_rx`, `cu_out` | PDCP took the SDU in; delivered it (uplink) or sent it to F1-U (downlink) | the exporter (`PDCP_UL`, `PDCP_DL`) | CU host |
+| `n3`, `n6` | GTP-U on N3; the plain packet on N6 | `pkt-tap` | core or edge host |
+
+Every one is CLOCK_REALTIME on its host, the same clock as the envelope's
+stamps, so the rule above holds per segment: a segment between two hosts is
+only as good as their PTP. The per-frame `network_ns` of trace-join (the
+first packet at its first stage to the last at its last) is the frame-level
+check: on one host, its p50 over 145 frames was 173.9 ms against the edge's
+own 174.4 ms.
+
+Slot-level times are not air times. A `SLOT_CLOCK` record maps a slot to the
+host time the MAC gives it: the lower PHY's processing time plus its advance
+([format.md](../../ran/trace/format.md)). Grant-to-CRC durations in slots are
+exact; their host times carry the PHY's processing offset.
+
 ## Precision budget
 
 | Setup | Expected accuracy |
