@@ -48,6 +48,25 @@ pub struct Stats {
     pub ts_fallback: u64,
 }
 
+impl Stats {
+    /// The counters on one line, as the tap prints them when a run ends.
+    pub fn summary(&self) -> String {
+        format!(
+            "seen={} recorded={} filtered={} not_ip={} bad_ip={} frag_orphans={} \
+             kernel_drops={} write_errors={} ts_fallback={}",
+            self.seen,
+            self.recorded,
+            self.filtered,
+            self.not_ip,
+            self.bad_ip,
+            self.frag_orphans,
+            self.kernel_drops,
+            self.write_errors,
+            self.ts_fallback
+        )
+    }
+}
+
 /// One `packets.csv` row.
 pub struct Row<'a> {
     pub t_ns: i64,

@@ -215,6 +215,7 @@ def diagnose(
     ran_collectors = [r for r in online if r.node_type in (NodeType.DU, NodeType.CU)]
     dus = [r for r in online if r.node_type == NodeType.DU]
     xapps = [r for r in online if r.node_type == NodeType.XAPP]
+    taps = [r for r in online if r.node_type == NodeType.PKT]
     renderers = [r for r in online if r.node_type == NodeType.RENDER]
 
     run_is_active = run is not None and run.state in {
@@ -730,6 +731,44 @@ def diagnose(
                     "or auto here. A ws source that cannot connect says why in its status "
                     "(ws_last_error). srsRAN up to 24.x pushed UDP instead: metrics.addr/port "
                     "to this host, port 55555.",
+                )
+            )
+
+    # --- packet taps ------------------------------------------------------
+    for tap in taps:
+        if tap.state != NodeState.RUNNING:
+            continue
+        params = tap.params or {}
+        where = f"{params.get('ifaces') or '?'} (site {params.get('site') or '?'})"
+        lost = [k for k in ("kernel_drops", "write_errors") if _rising(tap, k)]
+        if lost:
+            findings.append(
+                Finding(
+                    "WF_PKT_DROPS",
+                    "warn",
+                    tap.node_id,
+                    f"{tap.node_id} is losing rows on {where}: "
+                    + ", ".join(f"{k} {tap.counters.get(k)}" for k in lost)
+                    + ". Packets it lost cannot be joined to the other sites.",
+                    "kernel_drops: the socket buffer overflowed. Narrow TRACE_FILTER to the "
+                    "run's traffic, give the container CAP_NET_ADMIN for the 16 MiB buffer, "
+                    "or take load off the host. write_errors: the run directory's disk is "
+                    "full or not writable.",
+                    zone=zone_of(tap),
+                )
+            )
+        if _rising(tap, "seen") is False:
+            findings.append(
+                Finding(
+                    "WF_PKT_SILENT",
+                    "warn",
+                    tap.node_id,
+                    f"{tap.node_id} is recording but sees no packets on {where}.",
+                    "Check TRACE_IFACE names the interface the run's traffic crosses here "
+                    "(`ip route get <peer>`), and that the tap runs in the network namespace "
+                    "holding it: the host's for F1-U, N3 and N6, the UE container's for "
+                    "tun_srsue. A modem interface that went down is reopened when it returns.",
+                    zone=zone_of(tap),
                 )
             )
 

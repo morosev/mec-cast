@@ -7,6 +7,7 @@
 //! read is bounds-checked, and a truncated capture yields whatever its bytes
 //! still hold.
 
+pub mod exported_pdu;
 pub mod gtpu;
 pub mod ip;
 pub mod link;
@@ -32,6 +33,9 @@ pub enum Link {
     Sll2,
     /// BSD loopback: a 4-byte address family (pcap link type 0).
     Null,
+    /// Wireshark's exported PDU (pcap link type 252): OCUDU's F1-U and N3
+    /// pcaps, GTP-U with no IP or UDP header. See [`exported_pdu`].
+    ExportedPdu,
 }
 
 /// Which way a packet crossed the interface.
@@ -132,41 +136,21 @@ impl Packet {
 /// Dissect one frame. `t_ns` is its capture time, which bounds what an
 /// RTPS TimingEnvelope may plausibly hold.
 pub fn dissect(link: Link, frame: &[u8], t_ns: i64, cfg: &DecodeCfg) -> Result<Packet, Skip> {
+    if link == Link::ExportedPdu {
+        let pdu = exported_pdu::gtp(frame).ok_or(Skip::NotIp)?;
+        let g = gtpu::parse(pdu.gtp).ok_or(Skip::NotIp)?;
+        let mut pkt = Packet::new(Dir::Unknown, pdu.outer);
+        decapsulate(&g, &mut pkt, t_ns, cfg);
+        return Ok(pkt);
+    }
     let (bytes, link_dir) = link::network(link, frame)?;
     let outer = ip::parse(bytes)?;
-    let mut pkt = Packet {
-        link_dir,
-        outer: outer.info,
-        traced: outer.info,
-        fp: None,
-        encap: None,
-        teid: None,
-        pdcp_sn: None,
-        rtps: None,
-        rtp: None,
-    };
+    let mut pkt = Packet::new(link_dir, outer.info);
 
     if let Some(udp) = outer.udp() {
         if udp.sport == gtpu::PORT || udp.dport == gtpu::PORT {
             if let Some(g) = gtpu::parse(udp.payload) {
-                pkt.encap = Some(Encap::Gtpu);
-                pkt.teid = Some(g.teid);
-                let inner_bytes = match gtpu::inner(&g, cfg.pdcp_sn_bits) {
-                    gtpu::Inner::None => None,
-                    gtpu::Inner::Ip(b) => Some(b),
-                    gtpu::Inner::Pdcp { sn, ip } => {
-                        pkt.encap = Some(Encap::F1u);
-                        pkt.pdcp_sn = sn;
-                        ip
-                    }
-                };
-                if let Some(b) = inner_bytes {
-                    if let Ok(inner) = ip::parse(b) {
-                        pkt.traced = inner.info;
-                        pkt.fp = fingerprint::fingerprint(b);
-                        app(&inner, &mut pkt, t_ns, cfg);
-                    }
-                }
+                decapsulate(&g, &mut pkt, t_ns, cfg);
                 return Ok(pkt);
             }
         }
@@ -175,6 +159,44 @@ pub fn dissect(link: Link, frame: &[u8], t_ns: i64, cfg: &DecodeCfg) -> Result<P
     pkt.fp = fingerprint::fingerprint(bytes);
     app(&outer, &mut pkt, t_ns, cfg);
     Ok(pkt)
+}
+
+impl Packet {
+    fn new(link_dir: Dir, outer: IpInfo) -> Self {
+        Self {
+            link_dir,
+            outer,
+            traced: outer,
+            fp: None,
+            encap: None,
+            teid: None,
+            pdcp_sn: None,
+            rtps: None,
+            rtp: None,
+        }
+    }
+}
+
+/// The GTP-U keys, and the inner packet when one is visible.
+fn decapsulate(g: &gtpu::Gtpu<'_>, pkt: &mut Packet, t_ns: i64, cfg: &DecodeCfg) {
+    pkt.encap = Some(Encap::Gtpu);
+    pkt.teid = Some(g.teid);
+    let inner_bytes = match gtpu::inner(g, cfg.pdcp_sn_bits) {
+        gtpu::Inner::None => None,
+        gtpu::Inner::Ip(b) => Some(b),
+        gtpu::Inner::Pdcp { sn, ip } => {
+            pkt.encap = Some(Encap::F1u);
+            pkt.pdcp_sn = sn;
+            ip
+        }
+    };
+    if let Some(b) = inner_bytes {
+        if let Ok(inner) = ip::parse(b) {
+            pkt.traced = inner.info;
+            pkt.fp = fingerprint::fingerprint(b);
+            app(&inner, pkt, t_ns, cfg);
+        }
+    }
 }
 
 /// The application keys a UDP payload carries: RTPS first (it has a magic),

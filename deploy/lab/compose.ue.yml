@@ -108,3 +108,13 @@ services:
   # co-located with the lidar — which is what keeps its e2e_ns the PTP-free
   # round trip of ADR-0009. Both capture_ns and process_done_ns then come off
   # this one host's CLOCK_REALTIME.
+
+  # The packet tap at this site: the modem interface (wwan0, rmnet_data0): the
+  # application's packets as they enter and leave the 5G link. Off unless
+  # TRACE_IFACE is set, when deploy.sh adds the `trace` profile. See
+  # deploy/lab/pkt-tap.yml.
+  pkt-tap-ue:
+    extends: {file: pkt-tap.yml, service: pkt-tap}
+    profiles: ["trace"]
+    environment:
+      TRACE_SITE: ue

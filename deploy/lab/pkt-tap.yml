@@ -1,0 +1,53 @@
+# The packet tap (ran/pkt-tap), as every lab role runs it: extended by
+# compose.{ue,edge,du,cu}.yml as pkt-tap-<role>, which adds the site. Not a
+# role of its own; deploy.sh never names this file.
+#
+# It runs in the compose profile `trace`, which deploy.sh switches on when
+# TRACE_IFACE is set for the role:
+#
+#   TRACE_IFACE=wwan0 INFRA_HOST=... EDGE_HOST=... bash deploy/lab/deploy.sh ue <user@host>
+#
+# TRACE_IFACE per role: the UE's modem interface (wwan0, rmnet_data0); on the
+# DU host its F1-U interface; on the CU host F1-U and N3, comma separated; on
+# the edge host N6. `route:<peer address>` names the interface the route to
+# that peer leaves by. Turn GRO/LRO/TSO/GSO off on traced Ethernet interfaces
+# (ran/pkt-tap/README.md, Offloads).
+#
+# The admin starts and stops the recording with each run, into
+# runs/<run_id>/pkt-<site>/. Between runs the tap reads its interfaces and
+# drops what it reads.
+services:
+  pkt-tap:
+    image: mec-cast-ran
+    build:
+      context: ../..
+      dockerfile: deploy/docker/ran.Dockerfile
+      args:
+        VCS_REF: ${VCS_REF:-unknown}
+        VERSION: ${VERSION:-unknown}
+    entrypoint: ["/usr/local/bin/pkt-tap"]
+    network_mode: host
+    # NET_RAW to capture; NET_ADMIN for the 16 MiB socket buffer past
+    # net.core.rmem_max.
+    cap_add: [NET_RAW, NET_ADMIN]
+    environment:
+      TRACE_IFACE: ${TRACE_IFACE:-}
+      # Empty: every IP packet. ROS 2 on DDS: udp:7400-7600,gtpu; add
+      # tcp:7447 for Zenoh; for the media profile, the relay's UDP port.
+      TRACE_FILTER: ${TRACE_FILTER:-}
+      # The CU's qos[].pdcp.{tx,rx}.sn, 18 unless the lab changes it.
+      TRACE_PDCP_SN_BITS: ${TRACE_PDCP_SN_BITS:-}
+      TRACE_RTP_EXT_ID: ${TRACE_RTP_EXT_ID:-}
+      # `-` not `:-`, as for the other nodes: an empty ADMIN_URL means no
+      # control plane, record into RUN_ID from the start.
+      ADMIN_URL: ${ADMIN_URL-ws://${INFRA_HOST:?set INFRA_HOST}:8099/ws/node}
+      RUN_ID: ${RUN_ID:-}
+      RUNS_DIR: /runs
+      ZONE: ${ZONE:-}
+      # The host PHC, mapped onto /dev/ptp0 below: the `ptp` column.
+      PTP_DEVICE: /dev/ptp0
+    volumes:
+      - ../../runs:/runs
+    devices:
+      - ${PTP_DEVICE:-/dev/ptp0}:/dev/ptp0
+    restart: unless-stopped

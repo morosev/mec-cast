@@ -17,7 +17,8 @@ const MAX_RECORD: u32 = 1 << 20;
 
 /// The link types read, with what they mean.
 pub const LINKTYPES: &str =
-    "0 (BSD loopback), 1 (Ethernet), 101/228/229 (raw IP), 113 (Linux SLL), 276 (Linux SLL2)";
+    "0 (BSD loopback), 1 (Ethernet), 101/228/229 (raw IP), 113 (Linux SLL), 276 (Linux SLL2), \
+     252 (exported PDU: OCUDU's F1-U and N3 pcaps)";
 
 /// The link layer of a pcap link type.
 pub fn link_of(linktype: u32) -> Option<Link> {
@@ -27,6 +28,7 @@ pub fn link_of(linktype: u32) -> Option<Link> {
         101 | 228 | 229 => Link::RawIp,
         113 => Link::Sll,
         276 => Link::Sll2,
+        252 => Link::ExportedPdu,
         _ => return None,
     })
 }
@@ -236,6 +238,7 @@ mod tests {
             (229, Link::RawIp),
             (113, Link::Sll),
             (276, Link::Sll2),
+            (252, Link::ExportedPdu),
             // FCS information in the high bits.
             (0x1000_0001, Link::Ethernet),
         ] {

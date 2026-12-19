@@ -64,7 +64,7 @@ any run (clocks, versions, logging, the topology); each finding carries the
 | `#` | Monotonic run number, for talking about a run out loud |
 | Run | Last eight characters of the id; click to copy the whole thing |
 | Status | The state machine's current state |
-| Participants | the counts of the run's roles -- client / edge / du / cu / render / xapp for a robotics run, relay / sender / receiver / du / cu / xapp for a media run -- red when a *required* role is missing |
+| Participants | the counts of the run's roles -- client / edge / du / cu / render / xapp / pkt for a robotics run, relay / sender / receiver / du / cu / xapp / pkt for a media run -- red when a *required* role is missing |
 | Started | When the run began. **Rows are ordered newest first by this**, not by id |
 | Findings | Count of errors currently detected for the active run |
 
@@ -180,6 +180,8 @@ nothing.
 | `WF_NO_FRAMES` | Client's frame count rising, edge's flat |
 | `WF_DU_ABSENT`, `WF_CU_ABSENT` | No DU (or CU) collector — a warning; the run is still valid |
 | `WF_DU_SILENT`, `WF_CU_SILENT` | The collector is listening (UDP or WebSocket) but its DU (or CU) is sending nothing |
+| `WF_PKT_DROPS` | A packet tap is losing rows during a run: the kernel dropped packets (`kernel_drops`) or the run files failed (`write_errors`). Lost packets cannot be joined to the other taps |
+| `WF_PKT_SILENT` | A packet tap is recording but its interface carries no packets: the wrong `TRACE_IFACE`, or the wrong network namespace |
 | `WF_XAPP_NO_E2` | The E2 xApp is up but the RIC has no E2 node connected |
 | `WF_KPM_SILENT` | The xApp is subscribed but no KPM indications arrive |
 | `WF_RAN_SOURCES_DISAGREE` | The JSON tap and the xApp's KPM disagree on UE throughput by more than 25 % — a real disagreement or a wrong KPM unit ([ran/schema](../../ran/schema/metrics.md)) |
@@ -294,7 +296,8 @@ JSON over WebSocket, one versioned envelope in both directions:
 `ts_ns` is CLOCK_REALTIME nanoseconds — the same clock the recorder stamps
 samples with, so admin events and measurements share one timeline. `node_id` is
 `<node_type>-<hostname>-<instance>`, stable across restarts, which is what makes
-reconnection idempotent and lets an operator address one node out of many.
+reconnection idempotent and lets an operator address one node out of many. A
+packet tap's is `pkt-<hostname>-<site>`: one host runs a tap per vantage point.
 
 | Direction | Types |
 |---|---|

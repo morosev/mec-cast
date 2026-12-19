@@ -11,6 +11,8 @@
 //! once a second, [`Tap::finish`] at the end. [`replay_pcap`] feeds it from a
 //! classic pcap file, `live::capture` (Linux) from AF_PACKET sockets.
 
+#[cfg(all(target_os = "linux", feature = "admin"))]
+pub mod control;
 pub mod dissect;
 pub mod filter;
 pub mod fingerprint;
@@ -129,6 +131,14 @@ fn valid_site(s: &str) -> bool {
     !s.is_empty()
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+}
+
+/// This machine's name: the admin's node id holds it.
+pub fn host_name() -> String {
+    hostname()
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "unknown".into())
 }
 
 /// The host name up to its first dot, with anything a directory name should

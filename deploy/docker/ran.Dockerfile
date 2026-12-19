@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-# srsRAN MAC metrics collector. Static-ish Rust binary on a slim runtime.
+# The RAN side's Rust binaries on a slim runtime: ran-collector (the DU's and
+# the CU's metrics, the entrypoint) and pkt-tap (one row per packet at a
+# vantage point; compose sets `entrypoint: pkt-tap`).
 #
 # Build from the repo root:
 #   docker build -f deploy/docker/ran.Dockerfile -t mec-cast-ran .
@@ -19,14 +21,15 @@ COPY ran ./ran
 # linux-ptp: open the host PHC passed in as PTP_DEVICE, so every KPI entry
 # carries a real ptp.reliable. Without it the device is ignored, which is how
 # the collector shipped for its whole life.
-RUN cargo build --release -p ran-collector --features linux-ptp
+RUN cargo build --release -p ran-collector -p pkt-tap \
+        --features ran-collector/linux-ptp,pkt-tap/linux-ptp
 
 FROM debian:bookworm-slim
 
 ARG VCS_REF=unknown
 ARG VERSION=unknown
 LABEL org.opencontainers.image.title="mec-cast-ran" \
-      org.opencontainers.image.description="srsRAN O-DU MAC metrics collector" \
+      org.opencontainers.image.description="OCUDU DU/CU metrics collector and packet tap" \
       org.opencontainers.image.source="https://github.com/morosev/mec-cast" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${VCS_REF}" \
@@ -42,5 +45,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /build/target/release/ran-collector /usr/local/bin/ran-collector
+COPY --from=build /build/target/release/pkt-tap /usr/local/bin/pkt-tap
 WORKDIR /
 ENTRYPOINT ["/usr/local/bin/ran-collector"]

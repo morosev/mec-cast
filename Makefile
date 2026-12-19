@@ -359,9 +359,10 @@ up-ran-admin: build-ros2 ## Simulated RAN + DU collector, driven by the control 
 
 # Through make, not a bare `compose up --build`: the build args need
 # VCS_REF/VERSION exported, or the rebuild stamps every node `unknown` and
-# WF_VERSION_SKEW goes quiet. RAN=1 adds the RAN metrics taps (du-collector, cu-collector).
+# WF_VERSION_SKEW goes quiet. RAN=1 adds the RAN metrics taps (du-collector, cu-collector);
+# TRACE=1 the packet taps (pkt-ue, pkt-ran, pkt-core: ran/pkt-tap).
 up-local-5g: build-ros2 ## Pipeline over a local OCUDU + srsUE + Open5GS link (Ubuntu)
-	$(COMPOSE_5G) --profile $(MIDDLEWARE) $(if $(RAN),--profile ran) up -d --build
+	$(COMPOSE_5G) --profile $(MIDDLEWARE) $(if $(RAN),--profile ran) $(if $(TRACE),--profile trace) up -d --build
 	@echo "admin page: http://localhost:8099/admin   (the UE appears once it is attached)"
 	@echo "  next: make attach-local-5g   (starts the CU, the DU and srsUE, then routes the UE)"
 
@@ -374,7 +375,7 @@ attach-local-5g: ## Start the local-5G radio behind the UE container and route t
 	bash scripts/ocudu-attach-ue.sh $(if $(RESTART),-R) $(if $(MANUAL),-n)
 
 down-local-5g: ## Stop the local-5G stack and its radio, keeping the database
-	$(COMPOSE_5G) --profile ran --profile zenoh --profile dds down
+	$(COMPOSE_5G) --profile ran --profile trace --profile zenoh --profile dds down
 	bash scripts/ocudu-attach-ue.sh -S
 
 up-logging: ## Logging service + postgres only

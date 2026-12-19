@@ -6,9 +6,9 @@
 # one host:
 #
 #   zenoh-router | dds-discovery, edge,  network_mode: host -> the N6 side,
-#   du-collector, cu-collector
-#                                       reached from the UPF at N6_ADDR
-#   lidar-client                        its own netns; srsUE puts tun_srsue in
+#   du-collector, cu-collector,
+#   pkt-ran, pkt-core                   reached from the UPF at N6_ADDR
+#   lidar-client, pkt-ue                its own netns; srsUE puts tun_srsue in
 #                                       it, and only N6_ADDR is routed via 5G
 #   logging, admin                      compose bridge = the management LAN
 #
@@ -27,7 +27,9 @@
 #
 # Knobs: NUM_POINTS (5000), RATE_HZ (10.0), SEED (42), PATTERN, RELIABILITY,
 #        QOS_DEPTH, LIDAR_INSTANCES, N6_ADDR (10.53.1.1 = this host on the
-#        Open5GS docker bridge), DU_METRICS_WS / CU_METRICS_WS (ran)
+#        Open5GS docker bridge), DU_METRICS_WS / CU_METRICS_WS (ran),
+#        CORE_ADDR (10.53.1.2, the core's container: its route names the
+#        bridge pkt-core taps), TRACE_FILTER / TRACE_PDCP_SN_BITS (trace)
 services:
   zenoh-router:
     image: mec-cast-ros
@@ -202,3 +204,71 @@ services:
       RAN_METRICS_WS: ${CU_METRICS_WS:-127.0.0.1:8011}
     volumes:
       - ../../runs:/runs
+
+  # The packet taps (ran/pkt-tap), one per vantage point, profile trace
+  # (`make up-local-5g TRACE=1`). Each records while the admin has a run on,
+  # into runs/<run_id>/pkt-<site>/. On this one host:
+  #   pkt-ue    tun_srsue, in the UE container's netns: the application's
+  #             packets as they enter and leave the modem
+  #   pkt-ran   lo: F1-U between odu and ocu (127.0.10.x), each packet twice
+  #   pkt-core  the bridge to the core: N3 (GTP-U, CU <-> UPF) and N6 (the
+  #             user's packets, UPF <-> edge)
+  pkt-ue:
+    image: mec-cast-ran
+    profiles: ["trace"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/ran.Dockerfile
+      args:
+        VCS_REF: ${VCS_REF:-unknown}
+        VERSION: ${VERSION:-unknown}
+    entrypoint: ["/usr/local/bin/pkt-tap"]
+    # The UE's netns: tun_srsue appears in it when the UE attaches, and the
+    # tap opens it then.
+    network_mode: "service:lidar-client"
+    cap_add: [NET_RAW, NET_ADMIN]
+    environment:
+      TRACE_SITE: ue
+      TRACE_IFACE: tun_srsue
+      TRACE_FILTER: ${TRACE_FILTER:-}
+      ADMIN_URL: ws://admin:8099/ws/node
+      RUNS_DIR: /runs
+      ZONE: ${ZONE:-}
+    volumes:
+      - ../../runs:/runs
+    restart: unless-stopped
+  pkt-ran:
+    image: mec-cast-ran
+    profiles: ["trace"]
+    entrypoint: ["/usr/local/bin/pkt-tap"]
+    network_mode: host
+    cap_add: [NET_RAW, NET_ADMIN]
+    environment:
+      TRACE_SITE: ran
+      TRACE_IFACE: lo
+      # lo carries the host's own services too: keep F1-U only.
+      TRACE_FILTER: gtpu
+      TRACE_PDCP_SN_BITS: ${TRACE_PDCP_SN_BITS:-}
+      ADMIN_URL: ws://127.0.0.1:8099/ws/node
+      RUNS_DIR: /runs
+      ZONE: ${ZONE:-}
+    volumes:
+      - ../../runs:/runs
+    restart: unless-stopped
+  pkt-core:
+    image: mec-cast-ran
+    profiles: ["trace"]
+    entrypoint: ["/usr/local/bin/pkt-tap"]
+    network_mode: host
+    cap_add: [NET_RAW, NET_ADMIN]
+    environment:
+      TRACE_SITE: core
+      # Docker names the bridge after the core network's id.
+      TRACE_IFACE: route:${CORE_ADDR:-10.53.1.2}
+      TRACE_FILTER: ${TRACE_FILTER:-}
+      ADMIN_URL: ws://127.0.0.1:8099/ws/node
+      RUNS_DIR: /runs
+      ZONE: ${ZONE:-}
+    volumes:
+      - ../../runs:/runs
+    restart: unless-stopped

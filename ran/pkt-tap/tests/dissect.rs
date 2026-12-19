@@ -282,10 +282,21 @@ fn f1u_uplink_with_a_12_bit_sn_and_sdap() {
     // The same packet as at the UE and on N3.
     assert_eq!(fp(&p), FP_RTP);
     assert!(p.rtp.is_some());
-    // Read as 18 bits, the SDAP byte is taken for the SN's last byte: the SN
-    // is wrong, though the IP packet behind it is still found.
+    // Configured as 18 bits: SN 0x5a5 sets a bit an 18-bit header keeps
+    // zero, so the header is read as 12-bit all the same.
     let p18 = run(Link::RawIp, &f1u);
-    assert_eq!(p18.pdcp_sn, Some(0x1_a589));
+    assert_eq!(p18.pdcp_sn, Some(0x5a5));
+    assert_eq!(p18.fp, fingerprint(&ipv4_udp_rtp()));
+    // Below 1024 nothing tells the lengths apart: read as 18 bits, the SDAP
+    // byte is taken for the SN's last byte. The SN is wrong, though the IP
+    // packet behind it is still found.
+    let mut low = pdcp(0x0a5, 12);
+    low.push(0x89);
+    low.extend_from_slice(&ipv4_udp_rtp());
+    let g = gtpu(0x5b01, &[], &low);
+    let f1u = ipv4(DU, CU, 17, 0x0305, &udp(2152, 2152, &DU, &CU, &g));
+    let p18 = run(Link::RawIp, &f1u);
+    assert_eq!(p18.pdcp_sn, Some(0xa589));
     assert_eq!(p18.fp, fingerprint(&ipv4_udp_rtp()));
 }
 

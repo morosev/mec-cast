@@ -14,20 +14,21 @@ Three environments, one mechanism (docker compose), different composition.
 ```
 docker/          Dockerfiles + the ROS image entrypoint, middleware/ (Zenoh or Fast DDS config, ADR-0013) and zenoh configs
   ros.Dockerfile   telemetry wheel (stage 1) + ROS2 Jazzy + colcon (stage 2)
-  ran.Dockerfile   srsRAN metrics collector
+  ran.Dockerfile   the DU and CU metrics collector, and pkt-tap (ran/pkt-tap)
   xapp.Dockerfile  the E2 xApp on Python 3.8, sim adapter (local; the lab runs it inside the RIC)
 compose/         Local topology
   local.yml        zenoh router or DDS discovery server (profile = MIDDLEWARE), lidar client, netem sidecar, edge
   logging.yml      logging service + postgres
   render.yml       edge return path + the UE renderer (ADR-0009)
   ran.yml          ran-sim + du-collector + xapp: both RAN sources without a radio
-  local-5g.yml     middleware centre + edge on the N6 side, lidar client behind srsUE (local 5G); --profile ran adds du- and cu-collector
+  local-5g.yml     middleware centre + edge on the N6 side, lidar client behind srsUE (local 5G); --profile ran adds du- and cu-collector, --profile trace the packet taps
 local-5g/        The local 5G testbed's OCUDU configs: du_zmq.yaml (odu, ZMQ radio) and cu_zmq.yaml (ocu)
 lab/             Per-role compose files for the real testbed
   systemd/       units that start a role, or a WebRTC client, at boot and stop it at shutdown
   compose.{ue,edge,infra,du,cu,relay}.yml
   deploy.sh        rsync + build + up, per role
   ran-check.sh     on the DU or CU host: build, metrics transport, collector, admin view
+  pkt-tap.yml      the packet tap each of ue, edge, du and cu runs as pkt-tap-<role>, when TRACE_IFACE is set
   ocudu/           build.sh (the fork's odu and ocu), and the DU and CU config sections mec-cast needs
   ric/             the near-RT RIC, one of two, side by side (ADR-0010, ADR-0012):
     oran-sc-ric.sh   the O-RAN SC RIC, pinned and run beside the repo

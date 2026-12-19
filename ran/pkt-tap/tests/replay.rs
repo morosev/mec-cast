@@ -418,3 +418,39 @@ fn live_capture_needs_linux() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("--pcap"));
 }
+
+/// OCUDU's own F1-U and N3 pcaps (exported PDU, link type 252), cut from a
+/// live split run in the local testbed: a ping's echo request and reply.
+/// The CU-UP's F1-U and N3 records of each packet have one fingerprint.
+#[test]
+fn ocudu_f1u_and_n3_pcaps_join_on_the_fingerprint() {
+    let d = dir("ocudu");
+    let testdata = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+    let mut by_site = HashMap::new();
+    for site in ["f1u", "n3"] {
+        let cfg = config(&d, &[("TRACE_SITE", site)]);
+        let pcap = testdata.join(format!("ocudu_cu_{site}.pcap"));
+        let stats = replay_pcap(&pcap, &cfg, &AtomicBool::new(false)).unwrap();
+        assert_eq!((stats.not_ip, stats.bad_ip), (0, 0));
+        by_site.insert(site, read(&cfg.out_dir().join("packets.csv")));
+    }
+    let (f1u, n3) = (&by_site["f1u"], &by_site["n3"]);
+
+    // The first F1-U record is a DL Data Delivery Status: no PDCP PDU.
+    assert_eq!(f1u[0]["encap"], "f1u");
+    assert_eq!(
+        (f1u[0]["fp"].as_str(), f1u[0]["pdcp_sn"].as_str()),
+        ("", "")
+    );
+    // The PDUs have no addresses of their own: the outer ones are empty.
+    assert_eq!(f1u[0]["src"], "0.0.0.0");
+
+    for (f, n) in f1u[1..].iter().zip(n3) {
+        assert_eq!((f["encap"].as_str(), n["encap"].as_str()), ("f1u", "gtpu"));
+        assert_eq!(f["pdcp_sn"], "0");
+        assert!(!f["fp"].is_empty());
+        assert_eq!(f["fp"], n["fp"]);
+        assert_eq!((&f["src"], &f["dst"]), (&n["src"], &n["dst"]));
+    }
+    assert_eq!(n3[0]["src"], "10.45.1.2"); // the UE: uplink first
+}

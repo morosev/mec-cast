@@ -386,3 +386,126 @@ fn a_tun_that_comes_back_is_captured_again() {
         "both devices' packets"
     );
 }
+
+/// An interface that does not exist yet when the tap starts (srsUE's tun
+/// before the UE attaches) is captured once it appears.
+#[test]
+fn a_tun_made_after_the_tap_starts_is_captured() {
+    let name = "pkttap-t3";
+    // Can this host make one at all? Without CAP_NET_ADMIN, skip.
+    if tun(name, [10, 99, 9, 1]).is_none() {
+        return;
+    }
+    let runs = dir("tun-late");
+    let Some(capture) = open(&config(&runs, name, "")) else {
+        return;
+    };
+    let running = start(capture);
+    let mut dev = tun(name, [10, 99, 9, 1]).expect("the TUN device, again");
+    thread::sleep(Duration::from_millis(1300));
+    let pkt = ipv4(
+        [10, 99, 9, 2],
+        [10, 99, 9, 1],
+        17,
+        3,
+        &udp(1, 2, &[10, 99, 9, 2], &[10, 99, 9, 1], b"late"),
+    );
+    dev.inject(&pkt);
+    running.finish();
+    let fps: Vec<String> = rows(&runs)
+        .iter()
+        .filter(|r| r["dir"] == "in" && r["proto"] == "17")
+        .map(|r| r["fp"].clone())
+        .collect();
+    assert_eq!(fps, [to_hex(fingerprint(&pkt).unwrap())]);
+}
+
+/// `route:<addr>` names the interface the route to that address leaves by:
+/// here, the first prefix route in this host's main table.
+#[test]
+fn a_route_names_the_interface() {
+    let table = std::fs::read_to_string("/proc/net/route").unwrap();
+    let Some((iface, dest)) = table.lines().skip(1).find_map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        let dest = u32::from_str_radix(f.get(1)?, 16).ok()?;
+        (dest != 0).then(|| (f[0].to_string(), dest))
+    }) else {
+        eprintln!("skipped: no prefix route in the main table");
+        return;
+    };
+    let addr = Ipv4Addr::from(dest.to_ne_bytes());
+    let runs = dir("route");
+    let Some(capture) = open(&config(&runs, &format!("route:{addr}"), "")) else {
+        return;
+    };
+    assert_eq!(capture.config().ifaces, [iface]);
+}
+
+/// Under run control (as the admin drives it): packets between runs are
+/// dropped, and each run's directory holds only its own.
+#[test]
+fn runs_started_and_stopped_while_capturing_get_their_own_packets() {
+    let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let to = rx.local_addr().unwrap();
+    let runs = dir("control");
+    let cfg = config(&runs, "lo", &format!("udp:{}", to.port()));
+    let mut capture = match Capture::open_idle(&cfg) {
+        Ok(c) => c,
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+        Err(e) => panic!("opening the capture: {e}"),
+    };
+    let (commands, inbox) = std::sync::mpsc::channel::<Option<&'static str>>();
+    let stop = Arc::new(AtomicBool::new(false));
+    let s = Arc::clone(&stop);
+    let handle = thread::spawn(move || {
+        let mut finished = Vec::new();
+        capture
+            .run_with(&s, |c| {
+                while let Ok(cmd) = inbox.try_recv() {
+                    let previous = match cmd {
+                        Some(run_id) => c.start(run_id).unwrap(),
+                        None => c.stop(),
+                    };
+                    finished.extend(previous);
+                }
+            })
+            .unwrap();
+        assert!(capture.recording().is_none());
+        finished
+    });
+    let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let send = |n: usize| {
+        for _ in 0..n {
+            tx.send_to(&[7; 64], to).unwrap();
+        }
+        // Read before the next command arrives.
+        thread::sleep(Duration::from_millis(400));
+    };
+    send(2); // idle: dropped
+    commands.send(Some("a")).unwrap();
+    thread::sleep(Duration::from_millis(400));
+    send(3);
+    commands.send(Some("b")).unwrap(); // finishes a
+    thread::sleep(Duration::from_millis(400));
+    send(4);
+    commands.send(None).unwrap(); // finishes b
+    thread::sleep(Duration::from_millis(400));
+    send(1); // idle again: dropped
+    stop.store(true, Ordering::SeqCst);
+    let finished = handle.join().unwrap();
+
+    // On lo each datagram is seen twice, leaving and arriving.
+    let recorded: Vec<u64> = finished.iter().map(|s| s.recorded).collect();
+    assert_eq!(recorded, [6, 8]);
+    for (run, n) in [("a", 6), ("b", 8)] {
+        let csv = std::fs::read_to_string(runs.join(run).join("pkt-live/packets.csv")).unwrap();
+        assert_eq!(read_csv(&csv).len(), n, "run {run}");
+    }
+    assert!(
+        !runs.join("run").exists(),
+        "RUN_ID is not used under run control"
+    );
+}

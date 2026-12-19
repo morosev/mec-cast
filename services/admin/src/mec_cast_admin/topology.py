@@ -106,6 +106,9 @@ DEFAULT_ROLES: tuple[RoleSpec, ...] = (
     # absent by default, since most runs are JSON-tap only. A study that needs
     # KPM declares `roles: {xapp: {required: true}}` in topology.yml.
     RoleSpec(NodeType.XAPP, required=False, absence=None, max_per_zone=1),
+    # Packet taps, one per vantage point: never required, and as many per zone
+    # as the path has sites to watch.
+    RoleSpec(NodeType.PKT, required=False, absence=None),
     RoleSpec(NodeType.RELAY, required=True, absence="error", min_per_zone=1, max_per_zone=1),
     RoleSpec(NodeType.SENDER, required=True, absence="error", min_per_zone=1),
     RoleSpec(NodeType.RECEIVER, required=True, absence="error", min_per_zone=1),

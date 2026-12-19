@@ -7,6 +7,10 @@ repository.workspace = true
 description = "Per-packet tap for RAN path tracing: one CSV row per IP packet, with a fingerprint the CU-UP and the tools reproduce"
 
 [features]
+# Run control by the admin service (ADMIN_URL), as the RAN collector has it.
+# On by default; --no-default-features builds a tap with no websocket client.
+default = ["admin"]
+admin = ["mec-cast-telemetry/admin", "dep:serde_json"]
 # Open the host's PTP Hardware Clock (PTP_DEVICE) for the `ptp` column, as
 # ran-collector does. Linux-only; a no-op elsewhere.
 linux-ptp = ["mec-cast-telemetry/linux-ptp"]
@@ -14,6 +18,7 @@ linux-ptp = ["mec-cast-telemetry/linux-ptp"]
 [dependencies]
 libc = "0.2"
 mec-cast-telemetry = { path = "../../telemetry", default-features = false }
+serde_json = { version = "1", optional = true }
 
 [dev-dependencies]
 serde_json = "1"

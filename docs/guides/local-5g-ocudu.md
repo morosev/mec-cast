@@ -568,7 +568,47 @@ After a good run, capture a fixture of the metrics schema ([deploy manual, step 
 bash scripts/ran-fixture.sh <run_id> 26.10.0 ws
 ```
 
-### 2.7 Tear down
+### 2.7 Optional: the packet taps
+
+The packet taps ([`ran/pkt-tap`](../../ran/pkt-tap/README.md)) record every IP
+packet at three points on this host, so a packet can be followed from the UE
+to the edge and its delay split into segments:
+
+| Service | Interface | Sees |
+|---|---|---|
+| `pkt-ue` | `tun_srsue`, in the UE container's namespace | the application's packets entering and leaving the 5G link |
+| `pkt-ran` | `lo`, filter `gtpu` | F1-U between the DU and the CU, each packet twice: `out` where one hands it over, `in` where the other takes it |
+| `pkt-core` | the bridge to the core, `route:10.53.1.2` | N3 (GTP-U, CU and UPF) and N6 (the user's packets, UPF and edge) |
+
+```bash
+make up-local-5g RAN=1 TRACE=1        # adds pkt-ue, pkt-ran and pkt-core; may recreate the client
+make attach-local-5g                  # needed if the client was recreated
+```
+
+`pkt-ue` starts before the UE attaches and opens `tun_srsue` when it appears.
+The admin shows the taps as `pkt-ue-local-ue`, `pkt-<host>-ran` and
+`pkt-<host>-core`. They record only during a run, into
+`runs/<run_id>/pkt-ue/`, `pkt-ran/` and `pkt-core/`. Then:
+
+```bash
+python3 tools/pkt_join.py runs/<run_id>      # each segment, uplink and downlink
+```
+
+A 35 s robotics run (5000 points at 10 Hz over Zenoh/TCP) found 99.5 % of
+the uplink packets and every downlink packet at all four points:
+
+| Segment | Between | Uplink p50 | Downlink p50 |
+|---|---|---|---|
+| UE and DU: the air, over ZMQ | `tun_srsue` and F1-U at the DU | 182 ms | 8.4 ms |
+| F1-U | F1-U at the DU and at the CU | 3.5 µs | 3.5 µs |
+| CU-UP | F1-U at the CU and N3 | 51 µs | 46 µs |
+| Core | N3 and N6 | 28 µs | 21 µs |
+
+The uplink's 182 ms is queueing: the stream's ~6.4 Mbit/s fills this link's
+~6 Mbit/s uplink. Over ZMQ the air segment is not real time; the others are
+this host's own processing.
+
+### 2.8 Tear down
 
 ```bash
 make down-local-5g                # stack, then srsUE, the DU and the CU; keeps the database (never add -v)
@@ -908,7 +948,8 @@ After a host or VM boot, with everything built:
 
 1. `bash deploy/lab/ric/oran-sc-ric.sh up`, then wait for `RMR is ready now`. Only if
    you use E2 (with `DU_CONF` exported as in 3.3); it must come before the DU.
-2. `make up-local-5g RAN=1`: mec-cast, with the metrics taps.
+2. `make up-local-5g RAN=1`: mec-cast, with the metrics taps (`TRACE=1` adds
+   the packet taps, [2.7](#27-optional-the-packet-taps)).
 3. `make attach-local-5g`: host setup and the core, `ue1`, the CU, the DU,
    srsUE, the route.
 4. `bash deploy/lab/ric/oran-sc-ric.sh status`: the node is CONNECTED. If not:

@@ -42,6 +42,25 @@ freezes. A row older than twice the stats period is left blank. For the same
 frames against the RAN, run `ran_join.py --site relay` (or `--site
 receiver`). Tested in `ran/py/tests`.
 
+## pkt_join.py — each packet through the packet taps, segment by segment
+
+```bash
+python3 tools/pkt_join.py runs/<run_id>                     # summary
+python3 tools/pkt_join.py runs/<run_id> -o journeys.csv     # per packet, its time at every point
+```
+
+Joins the run's `pkt-<site>/packets.csv` ([ran/pkt-tap](../ran/pkt-tap/README.md))
+on the packet fingerprint. A point is a site, interface, encapsulation and
+direction, such as F1-U arriving at the CU, or N3 leaving it. Packets the
+UE's tap (`--ue-site`, default `ue`) saw leave are uplink; those it saw
+arrive are downlink. Each direction's points are ordered by their median time
+after the UE, and each pair of neighbours is a segment, given as p50, p95 and
+max over the packets both saw. A point that saw less than `--min-coverage`
+(0.5) of a direction's packets is left out: signalling, another UE. The
+sites are found, not configured: the lab's ue, du, cu and edge, the local
+testbed's ue, ran and core. Cross-host segments are as good as PTP. Standard
+library only. Tested in `ran/py/tests`.
+
 ## lidar_dataset.py — a recorded lidar dataset into the replay format
 
 ```bash

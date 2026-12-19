@@ -106,7 +106,7 @@ pub fn inner<'a>(g: &Gtpu<'a>, sn_bits: u8) -> Inner<'a> {
     let first = p.first().copied();
     let pdcp = g.nr_ran || (!g.pdu_session && first.is_some_and(|b| b & 0x80 != 0));
     if pdcp {
-        return match pdcp_data(p, sn_bits) {
+        return match pdcp_data(p, sn_bits_of(p, sn_bits)) {
             Some((sn, sdu)) => Inner::Pdcp {
                 sn: Some(sn),
                 ip: plain_ip(sdu),
@@ -117,6 +117,18 @@ pub fn inner<'a>(g: &Gtpu<'a>, sn_bits: u8) -> Inner<'a> {
     match first.map(|b| b >> 4) {
         Some(4 | 6) => Inner::Ip(p),
         _ => Inner::None,
+    }
+}
+
+/// The SN length to read `p` with: `configured`, unless the header rules it
+/// out. An 18-bit header has five reserved bits after D/C, all zero; in a
+/// 12-bit header the last two of them are the SN's top bits. So a set bit
+/// there means 12 bits, for any SN from 1024 up. The converse cannot be
+/// told: a 12-bit SN under 1024 looks like an 18-bit header.
+pub fn sn_bits_of(p: &[u8], configured: u8) -> u8 {
+    match p.first() {
+        Some(b0) if configured == 18 && b0 & 0x0c != 0 => 12,
+        _ => configured,
     }
 }
 
@@ -203,6 +215,16 @@ mod tests {
         assert_eq!(pdcp_data(&[0x83, 0xff, 0xfe], 18), Some((0x3fffe, &[][..])));
         assert_eq!(pdcp_data(&[0x00, 0x00], 12), None); // control PDU
         assert_eq!(pdcp_data(&[0x80], 18), None);
+    }
+
+    #[test]
+    fn a_header_with_reserved_bits_set_is_12_bit() {
+        // SN 0xabc: its top bits sit where an 18-bit header must be zero.
+        assert_eq!(sn_bits_of(&[0x8a, 0xbc], 18), 12);
+        // SN 0x0bc fits both readings: the configured one stands.
+        assert_eq!(sn_bits_of(&[0x80, 0xbc, 0x00], 18), 18);
+        assert_eq!(sn_bits_of(&[0x83, 0xff, 0xfe], 18), 18);
+        assert_eq!(sn_bits_of(&[0x80, 0xbc], 12), 12);
     }
 
     #[test]

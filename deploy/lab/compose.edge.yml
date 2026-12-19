@@ -141,3 +141,12 @@ services:
       # Only the active middleware's centre runs (compose profiles).
       zenoh-router: {condition: service_started, required: false}
       dds-discovery: {condition: service_started, required: false}
+
+  # The packet tap at this site: N6: the user's packets as the UPF hands them to
+  # the edge. Off unless TRACE_IFACE is set, when deploy.sh adds the `trace`
+  # profile. See deploy/lab/pkt-tap.yml.
+  pkt-tap-edge:
+    extends: {file: pkt-tap.yml, service: pkt-tap}
+    profiles: ["trace"]
+    environment:
+      TRACE_SITE: edge

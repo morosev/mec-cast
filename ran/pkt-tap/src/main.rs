@@ -12,8 +12,11 @@
 //!   TRACE_RTP_EXT_ID    RTP header extension ID of the send-timestamp
 //!                       extension (default 12)
 //!   PTP_DEVICE          PHC for the ptp column, e.g. /dev/ptp0 (optional)
-//!   RUN_ID              experiment run id (default "dev-run")
+//!   RUN_ID              experiment run id (default "dev-run"); ignored under
+//!                       the admin, which names the runs
 //!   RUNS_DIR            base output directory (default "runs")
+//!   ADMIN_URL           admin service, e.g. ws://edge:8099/ws/node: live
+//!                       capture records only while the admin has a run on
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -86,6 +89,23 @@ fn main() -> ExitCode {
 
 #[cfg(target_os = "linux")]
 fn live(cfg: &Config, filter: &str) -> std::io::Result<Stats> {
+    let admin_url = std::env::var("ADMIN_URL").unwrap_or_default();
+    if !admin_url.trim().is_empty() {
+        eprintln!(
+            "[pkt-tap] capturing on {} site={} filter={filter} -> {}/<run_id>/pkt-{} when the admin starts a run",
+            cfg.ifaces.join(","),
+            cfg.site,
+            cfg.runs_dir.display(),
+            cfg.site
+        );
+        #[cfg(feature = "admin")]
+        return pkt_tap::control::capture(cfg, &STOP, admin_url.trim(), &pkt_tap::host_name());
+        #[cfg(not(feature = "admin"))]
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "ADMIN_URL is set but this build has no admin feature",
+        ));
+    }
     eprintln!(
         "[pkt-tap] capturing on {} site={} filter={filter} -> {} (run_id={})",
         cfg.ifaces.join(","),
@@ -110,19 +130,7 @@ fn usage(msg: &str) -> ExitCode {
 }
 
 fn summary(s: &Stats) {
-    eprintln!(
-        "[pkt-tap] done: seen={} recorded={} filtered={} not_ip={} bad_ip={} frag_orphans={} \
-         kernel_drops={} write_errors={} ts_fallback={}",
-        s.seen,
-        s.recorded,
-        s.filtered,
-        s.not_ip,
-        s.bad_ip,
-        s.frag_orphans,
-        s.kernel_drops,
-        s.write_errors,
-        s.ts_fallback
-    );
+    eprintln!("[pkt-tap] done: {}", s.summary());
 }
 
 /// SIGINT and SIGTERM set [`STOP`]; the capture loop notices within 200 ms

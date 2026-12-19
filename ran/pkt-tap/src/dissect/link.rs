@@ -40,6 +40,8 @@ pub fn network(link: Link, frame: &[u8]) -> Result<(&[u8], Dir), Skip> {
             .get(4..)
             .map(|ip| (ip, Dir::Unknown))
             .ok_or(Skip::NotIp),
+        // No IP header: `dissect` reads these records itself.
+        Link::ExportedPdu => Err(Skip::NotIp),
     }
 }
 

@@ -382,6 +382,23 @@ fixtures `srsran_26.10.0.lab.jsonl` (DU) and `srsran_26.10.0.cu.lab.jsonl` (CU).
   matched the single `gnb`.
 - **pcaps.** All link type 252 (exported PDU). In the split, `du_f1u.pcap` and `cu_f1u.pcap`
   held the same number of records (36 564), and N3 32 628, for 40 s of traffic.
+  - The F1-U and N3 records carry the bare GTP-U PDU: a dissector-name tag `gtp`, no
+    address or port tags, no direction. Stamps are microseconds, taken when the pcap
+    writer takes the PDU.
+  - The DU's and the CU's F1-U records hold the same bytes with different stamps, so the
+    pcaps alone already time F1-U.
+  - **The PDCP SN on F1-U is 18 bits** (OCUDU's default `qos[].pdcp.{tx,rx}.sn`), with no
+    MAC-I on the DRB and no ciphering: every N3 packet's inner IP packet was found in the
+    CU's F1-U pcap by its fingerprint, 32 628 of 32 628. 3 936 F1-U records carry only a
+    DL Data Delivery Status.
+- **Packet taps through a whole run.** `pkt-tap` on `tun_srsue`, on `lo` (F1-U) and on
+  the core's bridge (N3, N6), under the admin, for a 35 s robotics run (5000 points at
+  10 Hz, Zenoh/TCP): 99.5 % of the uplink packets and all the downlink ones were found at
+  all four points. Medians, uplink and downlink:
+  - F1-U, 3.5 µs and 3.5 µs;
+  - the CU-UP, 51 µs and 46 µs;
+  - the core from N3 to N6, 28 µs and 21 µs;
+  - the air with the DU, over ZMQ, 182 ms (a saturated uplink) and 8.4 ms.
 - **`timestamp`** is an ISO 8601 string in UTC without a zone suffix, at millisecond
   resolution, not a number.
 - **EVM** is a plain ratio: the RMS error against a unit-power constellation

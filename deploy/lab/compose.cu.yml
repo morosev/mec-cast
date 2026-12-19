@@ -70,3 +70,12 @@ services:
       # host:host, leaving the container without the path it was told to open.
       - ${PTP_DEVICE:-/dev/ptp0}:/dev/ptp0
     restart: unless-stopped
+
+  # The packet tap at this site: F1-U and N3 (TRACE_IFACE=<f1u if>,<n3 if>):
+  # each packet into and out of the CU-UP. Off unless TRACE_IFACE is set, when
+  # deploy.sh adds the `trace` profile. See deploy/lab/pkt-tap.yml.
+  pkt-tap-cu:
+    extends: {file: pkt-tap.yml, service: pkt-tap}
+    profiles: ["trace"]
+    environment:
+      TRACE_SITE: cu

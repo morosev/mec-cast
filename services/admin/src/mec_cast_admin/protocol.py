@@ -47,6 +47,11 @@ class NodeType(StrEnum):
     RELAY = "relay"
     SENDER = "sender"
     RECEIVER = "receiver"
+    #: A packet tap (ran/pkt-tap): one row per IP packet at one vantage point
+    #: of the user plane (the UE's modem interface, F1-U, N3, N6). One per
+    #: site, so a host may run several; its node id names the site,
+    #: `pkt-<host>-<site>`.
+    PKT = "pkt"
 
 
 #: The node types that run a ROS middleware session -- Zenoh or Fast DDS
@@ -75,6 +80,7 @@ NODE_PROFILE: dict[NodeType, str | None] = {
     NodeType.DU: None,
     NodeType.CU: None,
     NodeType.XAPP: None,
+    NodeType.PKT: None,
 }
 
 

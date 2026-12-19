@@ -777,6 +777,47 @@ After the change the UE must register and get its PDU session as before. If
 it does not, the four places disagree. Adding `slicing:` without the SD was
 tried and is not enough.
 
+### The packet taps
+
+A packet tap ([`ran/pkt-tap`](../../ran/pkt-tap/README.md)) records every IP
+packet at one point of the user plane, so a packet can be followed from the UE
+to the edge. Each of the ue, edge, du and cu roles can run one, `pkt-tap-<role>`
+([`deploy/lab/pkt-tap.yml`](../../deploy/lab/pkt-tap.yml)). It is deployed
+when `TRACE_IFACE` is set for the role, which adds the compose profile
+`trace`:
+
+| Role | `TRACE_IFACE` |
+|---|---|
+| ue | the modem's interface: `wwan0`, `rmnet_data0` |
+| du | the F1-U interface |
+| cu | F1-U and N3, comma separated |
+| edge | N6 |
+
+```bash
+TRACE_IFACE=wwan0 EDGE_HOST=<edge> INFRA_HOST=<infra> bash deploy/lab/deploy.sh ue <user@host>
+```
+
+- `route:<peer address>` names the interface the route to that peer leaves
+  by, e.g. `route:<UPF N3 address>` on the CU host.
+- `TRACE_FILTER` narrows what is recorded: `udp:7400-7600,gtpu` for ROS 2 on
+  DDS, plus `tcp:7447` for Zenoh. Empty records every IP packet.
+- `TRACE_PDCP_SN_BITS` must match the CU's `qos[].pdcp.{tx,rx}.sn`; OCUDU's
+  default is 18.
+- Turn off GRO, LRO, TSO and GSO on the traced Ethernet interfaces
+  (`ethtool -K <if> gro off lro off tso off gso off`): offloads merge or split
+  packets around the tap, and their fingerprints then match nowhere.
+- PTP must be locked on every traced host: the segments between hosts are
+  differences of their clocks.
+
+The admin shows each tap as `pkt-<host>-<site>`. It records only during a run,
+into `runs/<run_id>/pkt-<site>/`; after `collect-runs.sh`,
+`python3 tools/pkt_join.py runs/<run_id>` prints each segment. The taps ran
+on the single-host testbed
+([guides/local-5g-ocudu.md, 2.7](../guides/local-5g-ocudu.md#27-optional-the-packet-taps));
+in the lab they have not run yet. A later deploy of the role without
+`TRACE_IFACE` leaves a running tap alone: stop it with
+`docker compose -f deploy/lab/compose.<role>.yml stop pkt-tap-<role>`.
+
 ## Starting and stopping a role
 
 **Set the role's variables on the host first.** Compose interpolates the whole

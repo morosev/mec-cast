@@ -30,7 +30,19 @@ between the points.
   it over loopback (127.0.10.x); tap `lo`, where each packet appears twice.
 - **The local 5G setup** (`docs/guides/local-5g-ocudu.md`). The Docker bridge
   to the Open5GS container carries both N3 and N6, so one tap on the host
-  records both. `ip route get 10.53.1.2` names the bridge.
+  records both. `TRACE_IFACE=route:10.53.1.2` names the bridge.
+
+### Deployed
+
+| Where | Services | Switched on by |
+|---|---|---|
+| Lab | `pkt-tap-ue`, `pkt-tap-edge`, `pkt-tap-du`, `pkt-tap-cu`, one per role, from [`deploy/lab/pkt-tap.yml`](../../deploy/lab/pkt-tap.yml) | `TRACE_IFACE` set for the role's `deploy.sh`, which adds the compose profile `trace` |
+| Local 5G testbed | `pkt-ue` (`tun_srsue`, in the UE container's netns), `pkt-ran` (`lo`: F1-U), `pkt-core` (the core's bridge: N3 and N6), in [`local-5g.yml`](../../deploy/compose/local-5g.yml) | `make up-local-5g TRACE=1` |
+
+All run the `mec-cast-ran` image, under the admin, as node type `pkt`, node
+id `pkt-<host>-<site>`. Each records only while a run is on.
+[`tools/pkt_join.py`](../../tools/pkt_join.py) joins a run's taps into each
+packet's journey, segment by segment.
 
 ## Rows
 
@@ -143,14 +155,15 @@ RUN_ID=$(uuidgen | tr A-F a-f) target/release/pkt-tap
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TRACE_IFACE` | — (required) | The interfaces, comma separated |
+| `TRACE_IFACE` | — (required) | The interfaces, comma separated. `route:<IPv4 address>` is the interface the main routing table sends that peer through, as `ip route get` names it: Docker's bridges are named after ids. |
 | `TRACE_SITE` | the short host name | `ue`, `du`, `cu`, `edge`...: names `pkt-<site>`. Letters, digits, `_`, `.`, `-`. In a container, set it. |
 | `TRACE_FILTER` | every IP packet | See [Filter](#filter) |
 | `TRACE_PDCP_SN_BITS` | `18` | The PDCP SN length on F1-U, `12` or `18`, as the DRB is configured |
 | `TRACE_RTP_EXT_ID` | `12` | The send-timestamp extension's ID, as negotiated in SDP |
 | `PTP_DEVICE` | — | The PHC for the `ptp` column, e.g. `/dev/ptp0`; needs the `linux-ptp` build |
-| `RUN_ID` | `dev-run` | The experiment id, the same at every site |
+| `RUN_ID` | `dev-run` | The experiment id, the same at every site. Ignored under the admin. |
 | `RUNS_DIR` | `runs` | The base directory |
+| `ADMIN_URL` | — | The admin service, e.g. `ws://infra:8099/ws/node`: see [Under the admin](#under-the-admin) |
 
 - **Permissions.**
   - The tap needs **CAP_NET_RAW**.
@@ -173,12 +186,27 @@ RUN_ID=$(uuidgen | tr A-F a-f) target/release/pkt-tap
     ```
 - **One process per site.** Give it several interfaces in `TRACE_IFACE`.
   Two taps with the same site would write into one file.
-- **Interfaces that come and go.** Each interface must exist when the tap
-  starts. If one disappears later (a modem reset, a restarted srsUE), the
-  tap reopens it at the next tick after it comes back. A receive error on one
+- **Interfaces that come and go.** An interface that does not exist yet
+  (srsUE's tun before the UE attaches, a modem still coming up) is opened at
+  the first tick after it appears. One that disappears later (a modem reset,
+  a restarted srsUE) is reopened the same way. A receive error on one
   interface is reported, and the others keep capturing.
 - **Stopping.** SIGINT or SIGTERM stops the tap. It writes the last stats
   row, then prints a summary of the counters to stderr.
+
+### Under the admin
+
+With `ADMIN_URL` set, live capture is run-scoped, as every other node is
+(ADR-0007):
+- The tap opens its interfaces at once, but records only while the admin has
+  a run on. `run.start` opens `<RUNS_DIR>/<run_id>/pkt-<site>/`; `run.stop`
+  finishes it with its last stats row. `RUN_ID` is ignored.
+- Between runs it reads its interfaces and drops what it reads, so their
+  queues never fill.
+- It reports its counters every 2 s. The admin warns with `WF_PKT_DROPS` when
+  `kernel_drops` or `write_errors` rise during a run, and with
+  `WF_PKT_SILENT` when `seen` does not.
+- Its node id is `pkt-<host>-<site>`: one host may run a tap per site.
 
 ### Against a pcap
 
@@ -189,8 +217,15 @@ TRACE_SITE=edge RUN_ID=replay cargo run -p pkt-tap -- --pcap capture.pcap
 - **Format.**
   - Classic pcap, microsecond or nanosecond, either byte order.
   - Link types: 1 (Ethernet), 101/228/229 (raw IP), 113 and 276 (Linux
-    cooked, as `tcpdump -i any` writes, with the direction), and 0 (BSD
-    loopback).
+    cooked, as `tcpdump -i any` writes, with the direction), 0 (BSD
+    loopback), and 252 (exported PDU).
+  - **OCUDU's own pcaps** (`pcap.f1u_*`, `pcap.n3_*`) are exported PDUs:
+    GTP-U with no IP or UDP header and no direction. Their rows have the
+    inner packet, the TEID and the PDCP SN as a live tap's, the outer
+    addresses `0.0.0.0` and `dir` empty. OCUDU stamps a record when its
+    writer takes it, in microseconds: two of its pcaps can disagree on order
+    by a few hundred microseconds. Records of other protocols (F1AP, NGAP,
+    the MAC and RLC pcaps) count as `not_ip`.
   - Convert pcapng with `editcap -F pcap in.pcapng out.pcap`.
 - **Labels.** Rows carry the record times. `iface` is `TRACE_IFACE` if set,
   or the file's name without its extension.
@@ -219,12 +254,16 @@ python3 ran/trace/fingerprint.py      # the Python reference against the same ve
     INFO_SRC;
   - RTP: the one-byte and two-byte extension forms.
 - `tests/replay.rs` runs pcaps through the tap and the binary, with and
-  without a filter.
+  without a filter. Two are OCUDU's own, cut from a live run on the local
+  testbed ([`testdata/`](testdata/)): the CU's F1-U and N3 pcaps of one ping,
+  which must join on the fingerprint.
 - `tests/live.rs` (Linux) captures on loopback and on a TUN device:
   - both directions;
   - the raw-IP path;
   - fragments through the filter;
-  - an interface that comes back.
+  - an interface that comes back, and one made after the tap started;
+  - `route:` naming an interface;
+  - runs started and stopped while capturing, as the admin drives them.
 
   Each test needs CAP_NET_RAW, and the TUN ones CAP_NET_ADMIN and
   `/dev/net/tun`. Without them it says so and passes, as on CI.
@@ -238,7 +277,8 @@ docker run --rm --cap-add NET_ADMIN --device /dev/net/tun \
   rust:1-bookworm cargo test --locked -p pkt-tap
 ```
 
-**Features.** The crate has no default features. `linux-ptp` lets
+**Features.** `admin` (default) is the admin client: `ADMIN_URL`.
+`--no-default-features` builds a tap without it, as CI does. `linux-ptp` lets
 `PTP_DEVICE` open the PHC, through `mec-cast-telemetry`.
 
 ## Limits
@@ -246,9 +286,13 @@ docker run --rm --cap-add NET_ADMIN --device /dev/net/tun \
 - **Fingerprint limits.** NAT, offload coalescing, IPv4 identification 0, and
   IPv6 extension headers before UDP: see
   [the fingerprint's limits](../trace/fingerprint.md#limits).
-- **The PDCP SN length is configured, not learned.** A wrong
-  `TRACE_PDCP_SN_BITS` gives wrong SNs, though a null-ciphered SDU is often
-  still found.
+- **The PDCP SN length is configured, not learned.** Set
+  `TRACE_PDCP_SN_BITS` to the CU's `qos[].pdcp.{tx,rx}.sn` (OCUDU's default
+  is 18, which the local testbed's F1-U shows). One case is decided by the
+  header itself: configured 18, a PDU whose reserved bits are set is read as
+  12-bit, since an 18-bit header keeps them zero. A 12-bit SN below 1024
+  cannot be told from an 18-bit header; read wrongly, it gives a wrong SN,
+  though a null-ciphered SDU is often still found.
 - **Outer GTP-U fragments.** When the outer GTP-U packet is itself
   fragmented, its later fragments are recorded as the outer packet: no
   `encap`, and the outer fingerprint.

@@ -514,3 +514,54 @@ class TestE2Xapp:
 
     def test_near_idle_traffic_is_not_compared(self):
         assert "WF_RAN_SOURCES_DISAGREE" not in self._both(50_000, 5_000)
+
+
+class TestPacketTaps:
+    def _tap(self, registry: Registry, before: dict, after: dict) -> None:
+        join(registry, NodeType.PKT, "ran01", counters=before, params={"site": "du"})
+        registry.snapshot_counters()
+        registry.on_status(
+            "pkt-ran01-0",
+            StatusPayload(
+                node_type=NodeType.PKT,
+                state=NodeState.RUNNING,
+                run_id=make_run().run_id,
+                counters=after,
+                params={"site": "du", "ifaces": "lo"},
+            ),
+        )
+
+    def test_a_tap_losing_packets_is_reported(self):
+        registry = Registry()
+        self._tap(
+            registry,
+            {"seen": 10, "kernel_drops": 0, "write_errors": 0},
+            {"seen": 900, "kernel_drops": 37, "write_errors": 0},
+        )
+        found = {f.code: f for f in diagnose(registry, make_run())}
+        assert "WF_PKT_DROPS" in found
+        assert "kernel_drops 37" in found["WF_PKT_DROPS"].message
+        assert "WF_PKT_SILENT" not in found
+
+    def test_a_tap_seeing_nothing_is_reported(self):
+        registry = Registry()
+        self._tap(registry, {"seen": 5}, {"seen": 5})
+        assert codes(registry, make_run()) >= {"WF_PKT_SILENT"}
+
+    def test_a_busy_clean_tap_is_not_reported(self):
+        registry = Registry()
+        self._tap(
+            registry,
+            {"seen": 5, "kernel_drops": 2},
+            {"seen": 500, "kernel_drops": 2},
+        )
+        found = codes(registry, make_run())
+        assert not found & {"WF_PKT_DROPS", "WF_PKT_SILENT"}
+
+    def test_taps_are_optional_and_serve_both_profiles(self):
+        from mec_cast_admin.protocol import serves
+
+        assert serves(NodeType.PKT, "robotics") and serves(NodeType.PKT, "media")
+        registry = Registry()
+        join(registry, NodeType.CLIENT, "ue01", streaming=True)
+        assert "WF_PKT_ABSENT" not in codes(registry, make_run())
