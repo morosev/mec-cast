@@ -122,6 +122,21 @@ pub enum Frame {
     Rtp { ssrc: u32, ts: u32 },
 }
 
+impl Frame {
+    /// An application's sample, not DDS's own: a builtin writer (entity kind
+    /// 0xc0 set, the last GUID byte: discovery, liveliness) repeats its
+    /// sequence numbers, so its samples are no frames.
+    pub fn is_application(&self) -> bool {
+        match self {
+            Frame::Rtps { writer, .. } => writer
+                .get(writer.len().saturating_sub(2)..)
+                .and_then(|k| u8::from_str_radix(k, 16).ok())
+                .is_none_or(|kind| kind & 0xc0 != 0xc0),
+            Frame::Rtp { .. } => true,
+        }
+    }
+}
+
 impl std::fmt::Display for Frame {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -552,9 +567,8 @@ impl FrameRow {
     }
 }
 
-/// How long a frame stays open after its newest packet. Longer than any
-/// frame's spread, shorter than the 3 s between DDS discovery announcements,
-/// which repeat one writer's sequence number and so one frame key.
+/// How long a frame stays open after its newest packet: longer than any
+/// frame's spread.
 pub const FRAME_GAP_NS: i64 = 1_000_000_000;
 
 /// Adds journeys up by frame; a frame is let go once nothing joined it for
@@ -575,7 +589,9 @@ impl Frames {
     }
 
     pub fn add(&mut self, j: &Journey) {
-        let Some(frame) = &j.frame else { return };
+        let Some(frame) = j.frame.as_ref().filter(|f| f.is_application()) else {
+            return;
+        };
         // The clock the joiner lets journeys go by: a frame's slowest packet
         // is let go last, so the frame waits for it on that clock.
         let t = j.updated;

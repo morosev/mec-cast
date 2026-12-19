@@ -110,9 +110,10 @@ F1-U tap, `du_done-cu_rx` replaces `du_done-f1u` and `f1u-cu_rx`.
 
 Packets map to frames as [pkt-tap's "From packets to frames"](../pkt-tap/README.md#from-packets-to-frames)
 describes: a datagram's later IP fragments take its first fragment's frame.
-A frame closes 1 s after its newest packet. DDS discovery repeats one
-writer's sequence number every 3 s, so each announcement is a frame of its
-own. Zenoh over TCP has no frame keys.
+A frame closes 1 s after its newest packet. DDS's own samples (builtin
+writers: discovery, liveliness) repeat their sequence numbers and are no
+frames; their packets keep their rows in `journeys.csv`. Zenoh over TCP has
+no frame keys.
 
 ## Logging entries
 
@@ -125,6 +126,8 @@ own. Zenoh over TCP has no frame keys.
 Frame entries also carry each stage's first and last time
 (`context.stages`). The norm rows have `metric`, `value`, `unit` and `t_ns`
 (the frame's first sighting, or the window's start).
+The logging service's dashboard draws them in its "Path through the RAN"
+section (`/api/v1/sessions/<run_id>/path`).
 
 ## What it shows, and its limits
 

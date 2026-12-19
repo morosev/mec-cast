@@ -261,3 +261,18 @@ fn live_a_slow_packet_does_not_split_its_frame() {
     assert_eq!(first.len(), 1, "one row for the frame");
     assert_eq!(first[0].packets, 2);
 }
+
+#[test]
+fn dds_builtin_writers_make_no_frames() {
+    let user = Frame::Rtps {
+        writer: format!("{}00000102", "01".repeat(12)),
+        sn: 1,
+    };
+    let spdp = Frame::Rtps {
+        writer: format!("{}000100c2", "01".repeat(12)),
+        sn: 1,
+    };
+    assert!(user.is_application());
+    assert!(!spdp.is_application());
+    assert!(Frame::Rtp { ssrc: 1, ts: 2 }.is_application());
+}
