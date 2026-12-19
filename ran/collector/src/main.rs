@@ -68,6 +68,28 @@ fn main() -> std::io::Result<()> {
         );
         return Ok(());
     }
+    // `ran-collector tbs FILE`: a DU trace file's transmissions, on stdout.
+    if args.get(1).map(String::as_str) == Some("tbs") {
+        let Some(path) = args.get(2) else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "usage: ran-collector tbs <ran-du/trace.rtr.zst>",
+            ));
+        };
+        let data = ran_collector::trace::read_file(std::path::Path::new(path))?;
+        let (rows, malformed) = ran_collector::tbs::from_file(&data);
+        use std::io::Write as _;
+        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        writeln!(out, "{}", ran_collector::tbs::CSV_HEADER)?;
+        for r in &rows {
+            writeln!(out, "{}", r.csv())?;
+        }
+        eprintln!(
+            "[ran-collector] {} transmissions, {malformed} malformed datagrams",
+            rows.len()
+        );
+        return Ok(());
+    }
     let invalid = |e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e);
     let node = RanNode::parse(&env("RAN_NODE").unwrap_or_default()).map_err(invalid)?;
     let kind =

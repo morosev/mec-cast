@@ -109,6 +109,7 @@ F1-U tap, `du_done-cu_rx` replaces `du_done-f1u` and `f1u-cu_rx`.
 | `journeys.csv` | Packet: `fp`, direction, frame, `env_seq`, `ip_len`, `t_<stage>`; then `t_du_sched` and `t_du_ack`, DRB, PDCP SN, RNTI, TBs, PRBs, HARQ and RLC retransmissions, lowest MCS, `discarded` (the CU-UP's discard timer), and uplink the PHY's slowest decode and most LDPC iterations (`phy_decode_ns`, `ldpc_iters_max`) |
 | `frames.csv` | Application frame (an RTPS sample, `rtps:<writer>:<sn>`, or an RTP frame, `rtp:<ssrc>:<ts>`): its packets, how many the CU-UP and DU covered, their TBs, PRBs and retransmissions, and each stage's first and last sighting |
 | `windows.csv` | Second, direction and segment: `n`, p50, p95 and max (nearest rank) |
+| `tbs.csv` | Offline, with a DU trace: one row per transmission, as `ran-collector tbs` writes it ([collector README](../collector/README.md)) |
 
 Packets map to frames as [pkt-tap's "From packets to frames"](../pkt-tap/README.md#from-packets-to-frames)
 describes: a datagram's later IP fragments take its first fragment's frame.

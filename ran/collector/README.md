@@ -139,6 +139,21 @@ How a row is built:
 
 The status adds `trace_pdus` and `trace_pdus_incomplete`.
 
+**The DU's transmissions** (`src/tbs.rs`, offline only). One row per PUSCH
+or PDSCH transmission, for the PRB × slot grid and the HARQ chains:
+
+```bash
+ran-collector tbs runs/<run_id>/ran-du/trace.rtr.zst > tbs.csv
+```
+
+Each `UL_GRANT` or `DL_GRANT` gives a row with the grant's fields. Its outcome
+(`ok`, `t_outcome_ns`; uplink also the CRC's `sinr_cdb`), the `PUSCH_PHY`
+decode (`phy_decode_ns`, `ldpc_iters_max`) and the `MAC_SDU`s it carried
+(`sdus`, `sdu_bytes`, `lcids`, space-separated) are matched to it by RNTI,
+HARQ id and slot. Each goes to the latest grant of its key, because a slot
+number repeats every 10.24 s. A downlink row's outcome is the `HARQ_ACK`
+k1 slots after its PDSCH.
+
 **To trace-join.** With `TRACE_JOIN_ADDR` set (`host[:port]`, port 55620),
 each run's rows also go to [trace-join](../trace-join/README.md) as they are
 made, best effort: the DU's PDU rows, and the CU's PDCP records, one row each

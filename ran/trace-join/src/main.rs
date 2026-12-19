@@ -15,7 +15,8 @@
 //! Reads a run folder (the taps' `pkt-*/packets.csv`, `ran-du/trace.rtr.zst`,
 //! `ran-cu/trace.rtr.zst`), joins them, and writes `RUN_DIR/trace-join/`:
 //! `journeys.csv` (one row per packet), `frames.csv` (per application frame)
-//! and `windows.csv` (each segment's percentiles per second). Prints a summary.
+//! and `windows.csv` (each segment's percentiles per second); with a DU trace,
+//! `tbs.csv` (one row per transmission). Prints a summary.
 
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -98,6 +99,7 @@ fn main() -> io::Result<()> {
     };
 
     let mut joiner = Joiner::new(&ue_site, 0);
+    let mut tb_rows = Vec::new();
     let mut ue_packets = [0u64; 2];
     for (site, rows) in input::taps(&run_dir)? {
         eprintln!("[trace-join] pkt-{site}: {} rows", rows.len());
@@ -126,6 +128,7 @@ fn main() -> io::Result<()> {
             let rows = input::du(&data);
             eprintln!("[trace-join] ran-du: {} PDU rows", rows.len());
             rows.into_iter().for_each(|r| joiner.du(r));
+            tb_rows = ran_collector::tbs::from_file(&data).0;
         }
     }
 
@@ -159,6 +162,14 @@ fn main() -> io::Result<()> {
     write_csv(&out.join("windows.csv"), WINDOW_HEADER, &window_rows, |w| {
         w.csv()
     })?;
+    if !tb_rows.is_empty() {
+        write_csv(
+            &out.join("tbs.csv"),
+            ran_collector::tbs::CSV_HEADER,
+            &tb_rows,
+            ran_collector::tbs::TbRow::csv,
+        )?;
+    }
 
     let s = joiner.stats;
     println!(

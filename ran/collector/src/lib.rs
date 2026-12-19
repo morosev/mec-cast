@@ -27,6 +27,7 @@ pub mod normalise;
 pub mod pdcp;
 pub mod pdus;
 pub mod source;
+pub mod tbs;
 pub mod trace;
 
 use std::path::{Path, PathBuf};
