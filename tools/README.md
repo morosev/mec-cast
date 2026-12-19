@@ -79,6 +79,24 @@ run, 21 062 of 21 062 MAC SDUs and 17 085 of 17 085 TBs matched. The first
 run found one SDU whose bytes began a byte late, a fork bug since fixed.
 Standard library only. Tested in `ran/py/tests`.
 
+## ran_sched_check.py — the DU's trace records against OCUDU's scheduler trace
+
+```bash
+python3 tools/ran_sched_check.py runs/<run_id>/ran-du/trace.rtr schedlog.txt
+```
+
+Checks the fork's grants and HARQ-ACKs against OCUDU's own scheduler trace of
+the same run. Turn it on in the DU config (`trace: schedtrace: enabled: true`,
+which writes `/tmp/schedtrace_cell0.bin`), and print it with the `schedlog`
+binary that `deploy/lab/ocudu/build.sh` builds
+(`apps/examples/schedlog/schedlog -i schedtrace_cell0.bin -o schedlog.txt`).
+Each `UL_GRANT` and `DL_GRANT` must be the `UE PUSCH` or `UE PDSCH` line of its
+slot, RNTI and HARQ id, field for field; each line while the trace recorded
+must have its record; each `HARQ_ACK` must be a `HARQ-ACK` event. `schedlog`'s
+own times do not join, so slots are matched on SFN, unwrapped. Exits 1 on any
+miss. On a local DDS run, 14 759 of 14 759 grants and 1 163 of 1 163
+HARQ-ACKs matched. Standard library only. Tested in `ran/py/tests`.
+
 ## lidar_dataset.py — a recorded lidar dataset into the replay format
 
 ```bash
