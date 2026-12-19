@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
-use crate::pdcp::PdcpRecord;
+use crate::pdcp::Bearers;
 use crate::pdus::{PduSummary, Reassembler};
 use mec_cast_telemetry::rows::RowSender;
 
@@ -471,6 +471,8 @@ struct Shared {
     rows: Vec<PduSummary>,
     /// trace-join, live: the DU's PDU rows, or the CU-UP's PDCP records.
     join: Option<RowSender>,
+    /// The CU-UP's F1-U TEIDs, for its PDCP rows.
+    bearers: Bearers,
 }
 
 impl Shared {
@@ -558,7 +560,7 @@ impl Shared {
             }
         } else if let Some(join) = self.join.as_mut() {
             for r in &records {
-                if let Some(p) = PdcpRecord::from_record(r) {
+                if let Some(p) = self.bearers.feed(r) {
                     join.push(&p.csv());
                 }
             }

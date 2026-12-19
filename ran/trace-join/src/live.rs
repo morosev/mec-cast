@@ -406,6 +406,7 @@ fn summary_entry(run: &Run) -> Value {
             "pdcp_rows": j.pdcp_rows,
             "tap_rows": j.tap_rows,
             "tap_no_fp": j.tap_no_fp,
+            "tap_by_teid": j.tap_by_teid,
             "bad_rows": s.bad_rows,
             "sources": sources,
         }
@@ -465,6 +466,7 @@ pub fn counters(s: &RunStats, j: &crate::JoinStats) -> Value {
         "with_cu_du": s.with_cu_du,
         "tap_rows": j.tap_rows,
         "tap_no_fp": j.tap_no_fp,
+        "tap_by_teid": j.tap_by_teid,
         "pdcp_rows": j.pdcp_rows,
         "du_rows": j.du_rows,
         "du_joined": j.du_joined,
@@ -783,6 +785,7 @@ mod tests {
             sdu_len: 1400,
             fp: Some(0xaa),
             discarded: false,
+            teid: Some(1),
         };
         let cu = datagram("pdcp", ran_collector::pdcp::CSV_HEADER, 2, &[pdcp.csv()]);
         for text in [&taps, &cu] {

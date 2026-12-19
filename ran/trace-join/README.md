@@ -49,7 +49,9 @@ Under the admin it takes part in every run, as node type `join`. It joins
 whatever rows arrive; the run the admin started is the one its status
 reports: the sources sending (`params.sources`) and integer counters, among
 them `rows_lost`, `with_cu` (packets the CU-UP saw), `with_cu_tap` and
-`with_cu_du` (of those, the ones a tap or the DU's rows covered). The admin
+`with_cu_du` (of those, the ones a tap or the DU's rows covered), `tap_no_fp`
+(tap rows with no fingerprint) and `tap_by_teid` (of those, the ones joined by
+TEID and PDCP SN). The admin
 raises `WF_JOIN_ABSENT`, `WF_JOIN_NO_ROWS`, `WF_JOIN_LOSS` and `WF_JOIN_LOW`
 from them ([admin service](../../docs/operations/admin-service.md)).
 
@@ -138,9 +140,15 @@ section (`/api/v1/sessions/<run_id>/path`).
 - **N6 per packet.** The host reassembles a fragmented datagram before
   forwarding it on N6 (connection tracking), so a fragment's `n3-n6` is the
   wait for its datagram's last fragment. Read N6 per frame.
-- **Ciphered F1-U.** A tap row with no fingerprint (ciphered or ROHC F1-U) is
-  counted, not joined. Its `teid` and `pdcp_sn` could join it to the CU-UP's
-  record; that is not done yet.
+- **Ciphered F1-U.** A tap row with no fingerprint (ciphered or ROHC F1-U)
+  joins the CU-UP's record of its F1-U TEID and PDCP SN: the closest in time,
+  within 1 s, once that second has passed, since the SN wraps and both
+  directions may share a TEID. Offline, a bearer's first TEIDs cover the
+  records before its first repeat. With the local testbed's null cipher, a
+  run's fingerprints stripped from F1-U and joined so put 4 208 of 4 208
+  sightings at the same times; with NEA2, 8 982 of 8 982 F1-U rows with a
+  PDCP SN joined. Not covered: two UEs whose bearers share a TEID and an SN
+  within the second.
 - **Clocks.** Stages on different hosts are only as good as PTP
   ([timing model](../../docs/architecture/timing-model.md)).
 

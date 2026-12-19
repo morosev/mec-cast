@@ -171,6 +171,10 @@ pub struct TapRow {
     pub frame: Option<Frame>,
     pub env_seq: Option<u64>,
     pub send_ns: Option<i64>,
+    /// F1-U only: the GTP-U TEID and the PDCP SN, which find a ciphered PDU's
+    /// CU-UP record when there is no fingerprint.
+    pub teid: Option<u32>,
+    pub pdcp_sn: Option<u32>,
 }
 
 /// A `PDCP_UL` or `PDCP_DL` record of the CU-UP.
@@ -187,6 +191,8 @@ pub struct PdcpRow {
     pub sdu_len: u32,
     pub fp: Option<u64>,
     pub discarded: bool,
+    /// Its F1-U TEID, from the CU-UP's bearer.
+    pub teid: Option<u32>,
 }
 
 impl From<ran_collector::pdcp::PdcpRecord> for PdcpRow {
@@ -201,6 +207,7 @@ impl From<ran_collector::pdcp::PdcpRecord> for PdcpRow {
             sdu_len: r.sdu_len,
             fp: r.fp,
             discarded: r.discarded,
+            teid: r.teid,
         }
     }
 }
@@ -208,6 +215,14 @@ impl From<ran_collector::pdcp::PdcpRecord> for PdcpRow {
 impl PdcpRow {
     pub fn sn(&self) -> u32 {
         self.count & ((1u32 << self.sn_bits.min(31)) - 1)
+    }
+
+    /// When the PDU was on F1-U: received from it (uplink), sent to it (downlink).
+    fn t_f1u(&self) -> i64 {
+        match self.dir {
+            Dir::Up => self.t_rx_ns,
+            Dir::Down => self.t_ns,
+        }
     }
 }
 
@@ -325,6 +340,8 @@ pub struct JoinStats {
     pub tap_rows: u64,
     /// Tap rows without a fingerprint: a ciphered F1-U PDU, a non-IP SDU.
     pub tap_no_fp: u64,
+    /// Of those, F1-U rows that found their CU-UP record by TEID and PDCP SN.
+    pub tap_by_teid: u64,
     pub pdcp_rows: u64,
     pub du_rows: u64,
     /// DU rows that found their CU-UP record.
@@ -342,12 +359,20 @@ pub struct Joiner {
     /// CU-UP records waiting for their DU row, and DU rows waiting for theirs.
     pdcp_by_sn: HashMap<SnKey, (u64, i64)>,
     du_by_sn: HashMap<SnKey, (PduSummary, i64)>,
+    /// CU-UP records by F1-U TEID and PDCP SN: (fingerprint, time on F1-U).
+    /// Both directions may share a TEID (each end allocates its own).
+    pdcp_by_teid: HashMap<(u32, u32), Vec<(u64, i64)>>,
+    /// F1-U tap rows with no fingerprint, until their record can have come.
+    tap_by_teid: Vec<TapRow>,
     now: i64,
     pub stats: JoinStats,
 }
 
 /// How long the indices keep a key that found no partner.
 const KEEP_NS: i64 = 10_000_000_000;
+/// A ciphered F1-U row's record is the closest in time of its TEID and SN,
+/// and no further than this: an SN repeats once it wraps.
+const TEID_MATCH_NS: i64 = 1_000_000_000;
 
 impl Joiner {
     /// `ue_site`: the UE tap's `TRACE_SITE`. `settle_ns`: how long a journey
@@ -360,6 +385,8 @@ impl Joiner {
             datagrams: HashMap::new(),
             pdcp_by_sn: HashMap::new(),
             du_by_sn: HashMap::new(),
+            pdcp_by_teid: HashMap::new(),
+            tap_by_teid: Vec::new(),
             now: i64::MIN,
             stats: JoinStats::default(),
         }
@@ -379,8 +406,39 @@ impl Joiner {
         self.stats.tap_rows += 1;
         let Some(fp) = row.fp else {
             self.stats.tap_no_fp += 1;
+            if row.encap == Encap::F1u && row.teid.is_some() && row.pdcp_sn.is_some() {
+                self.now = self.now.max(row.t_ns);
+                self.tap_by_teid.push(row);
+            }
             return;
         };
+        self.tap_fp(fp, row);
+    }
+
+    /// The parked F1-U rows whose match window has passed (all of them with
+    /// `all`), joined to the closest record of their TEID and SN.
+    fn resolve_teids(&mut self, all: bool) {
+        let cut = self.now.saturating_sub(TEID_MATCH_NS);
+        let (ready, wait): (Vec<TapRow>, Vec<TapRow>) = std::mem::take(&mut self.tap_by_teid)
+            .into_iter()
+            .partition(|r| all || r.t_ns < cut);
+        self.tap_by_teid = wait;
+        for row in ready {
+            let key = (row.teid.unwrap_or(0), row.pdcp_sn.unwrap_or(0));
+            let best = self.pdcp_by_teid.get(&key).and_then(|v| {
+                v.iter()
+                    .map(|&(fp, t)| ((t - row.t_ns).abs(), fp))
+                    .filter(|&(d, _)| d <= TEID_MATCH_NS)
+                    .min()
+            });
+            if let Some((_, fp)) = best {
+                self.stats.tap_by_teid += 1;
+                self.tap_fp(fp, row);
+            }
+        }
+    }
+
+    fn tap_fp(&mut self, fp: u64, row: TapRow) {
         let stage = if row.site == self.ue_site {
             Stage::Ue
         } else {
@@ -426,6 +484,12 @@ impl Joiner {
         self.stats.pdcp_rows += 1;
         let key = (row.dir, row.drb, row.sn_bits, row.sn());
         let Some(fp) = row.fp else { return };
+        if let Some(teid) = row.teid {
+            self.pdcp_by_teid
+                .entry((teid, key.3))
+                .or_default()
+                .push((fp, row.t_f1u()));
+        }
         let t = row.t_ns.max(row.t_rx_ns);
         let j = self.journey(fp, t);
         j.dir.get_or_insert(row.dir);
@@ -489,6 +553,7 @@ impl Joiner {
 
     /// The journeys nothing has been added to for the settling time.
     pub fn poll(&mut self, out: &mut Vec<Journey>) {
+        self.resolve_teids(false);
         let cut = self.now.saturating_sub(self.settle_ns);
         let done: Vec<u64> = self
             .journeys
@@ -501,10 +566,15 @@ impl Joiner {
         self.datagrams.retain(|_, v| v.2 >= keep);
         self.pdcp_by_sn.retain(|_, v| v.1 >= keep);
         self.du_by_sn.retain(|_, v| v.1 >= keep);
+        self.pdcp_by_teid.retain(|_, v| {
+            v.retain(|&(_, t)| t >= keep);
+            !v.is_empty()
+        });
     }
 
     /// Every journey, as it stands.
     pub fn finish(&mut self, out: &mut Vec<Journey>) {
+        self.resolve_teids(true);
         let all: Vec<u64> = self.journeys.keys().copied().collect();
         self.release(all, out);
     }

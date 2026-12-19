@@ -15,6 +15,8 @@ fn tap(site: &str, t_ms: i64, out: Option<bool>, encap: Encap, fp: u64) -> TapRo
         frame: None,
         env_seq: None,
         send_ns: None,
+        teid: None,
+        pdcp_sn: None,
     }
 }
 
@@ -29,6 +31,7 @@ fn pdcp(dir: Dir, t_rx_ms: i64, t_ms: i64, count: u32, fp: u64) -> PdcpRow {
         sdu_len: 1400,
         fp: Some(fp),
         discarded: false,
+        teid: None,
     }
 }
 
@@ -275,4 +278,59 @@ fn dds_builtin_writers_make_no_frames() {
     assert!(user.is_application());
     assert!(!spdp.is_application());
     assert!(Frame::Rtp { ssrc: 1, ts: 2 }.is_application());
+}
+
+/// An F1-U row with no fingerprint: a ciphered PDU.
+fn ciphered(t_ms: i64, teid: u32, sn: u32) -> TapRow {
+    TapRow {
+        fp: None,
+        teid: Some(teid),
+        pdcp_sn: Some(sn),
+        ..tap("ran", t_ms, Some(true), Encap::F1u, 0)
+    }
+}
+
+#[test]
+fn a_ciphered_f1u_row_joins_its_record_by_teid_and_sn() {
+    let mut j = Joiner::new("ue", 3_000 * MS);
+    // Uplink SN 7 and downlink SN 7 share TEID 1, as on the local testbed;
+    // the tap row is nearer the uplink one, whose record comes second.
+    j.tap(tap("ue", 100, Some(true), Encap::Ip, 0xa));
+    j.tap(ciphered(118, 1, 7));
+    j.tap(tap("ue", 400, Some(false), Encap::Ip, 0xb));
+    let mut down = pdcp(Dir::Down, 395, 130, 7, 0xb);
+    down.teid = Some(1);
+    j.pdcp(down);
+    let mut up = pdcp(Dir::Up, 120, 121, 7, 0xa);
+    up.teid = Some(1);
+    j.pdcp(up);
+    // Another SN, too far from the row: not joined.
+    j.tap(ciphered(2_500, 1, 9));
+    let mut far = pdcp(Dir::Up, 4_000, 4_001, 9, 0xc);
+    far.teid = Some(1);
+    j.pdcp(far);
+
+    let mut out = Vec::new();
+    j.finish(&mut out);
+    assert_eq!(j.stats.tap_no_fp, 2);
+    assert_eq!(j.stats.tap_by_teid, 1);
+    let a = out.iter().find(|x| x.fp == 0xa).unwrap();
+    assert_eq!(a.at(Stage::F1u), Some(118 * MS));
+    let b = out.iter().find(|x| x.fp == 0xb).unwrap();
+    assert_eq!(b.at(Stage::F1u), None);
+}
+
+#[test]
+fn a_ciphered_row_waits_until_its_window_has_passed() {
+    let mut j = Joiner::new("ue", 3_000 * MS);
+    let mut up = pdcp(Dir::Up, 120, 121, 7, 0xa);
+    up.teid = Some(1);
+    j.pdcp(up);
+    j.tap(ciphered(119, 1, 7));
+    let mut out = Vec::new();
+    j.poll(&mut out);
+    assert_eq!(j.stats.tap_by_teid, 0, "a closer record may still come");
+    j.tap(tap("ue", 1_200, Some(true), Encap::Ip, 0xd));
+    j.poll(&mut out);
+    assert_eq!(j.stats.tap_by_teid, 1);
 }

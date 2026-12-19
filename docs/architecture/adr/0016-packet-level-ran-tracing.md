@@ -73,9 +73,9 @@ file of one layer, and none of them names a packet across layers.
 
 - **A fork to maintain.** OCUDU releases need a rebase of `mec-cast`; the
   binaries carry the fork's commit in their version string.
-- **Ciphered or ROHC F1-U** carries no fingerprint on the wire: those tap rows
-  are counted, not joined. Their TEID and PDCP SN could join them to the
-  CU-UP's record; that is not built.
+- **Ciphered or ROHC F1-U** carries no fingerprint on the wire. Those tap
+  rows join the CU-UP's record by F1-U TEID and PDCP SN instead, the closest
+  in time within 1 s, since an SN repeats once it wraps.
 - **A COTS modem shows nothing inside the UE.** The UE side is its host's
   modem interface; access delay (SR, BSR, grant) is bounded from outside.
 - **Clocks.** Segments between hosts are differences of PTP-disciplined

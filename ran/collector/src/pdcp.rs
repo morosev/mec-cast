@@ -3,14 +3,21 @@
 //! One row per `PDCP_UL` or `PDCP_DL` record of `ran/trace/format.md`. The
 //! run keeps the records themselves in `ran-cu/trace.rtr.zst`; this is their
 //! form on the wire to trace-join (`mec_cast_telemetry::rows`, kind `pdcp`).
+//!
+//! [`Bearers`] adds each row's F1-U TEID, from the `CU_BEARER` records before
+//! it: with the SN, it finds the PDU on a ciphered F1-U, where the packet taps
+//! see no fingerprint.
+
+use std::collections::HashMap;
 
 use crate::trace::{field_offset, Record};
 
 pub const PDCP_UL: u16 = 13;
 pub const PDCP_DL: u16 = 14;
+pub const CU_BEARER: u16 = 15;
 const FLAG_FP: u8 = 0x08;
 
-pub const CSV_HEADER: &str = "t_ns,t_rx_ns,dir,drb,sn_bits,count,sdu_len,fp,discarded";
+pub const CSV_HEADER: &str = "t_ns,t_rx_ns,dir,drb,sn_bits,count,sdu_len,fp,discarded,teid";
 
 /// One SDU through the CU-UP's PDCP.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +34,53 @@ pub struct PdcpRecord {
     pub sdu_len: u32,
     pub fp: Option<u64>,
     pub discarded: bool,
+    /// The F1-U TEID the PDU travels under: the CU-UP's uplink TEID, or the
+    /// DU's downlink one. None until the UE's `CU_BEARER` has been seen.
+    pub teid: Option<u32>,
+}
+
+/// The CU-UP's bearers, from its `CU_BEARER` records (which the exporter
+/// repeats every second): each UE's DRB's F1-U TEIDs.
+#[derive(Default)]
+pub struct Bearers {
+    teids: HashMap<(u16, u8), (u32, u32)>,
+}
+
+impl Bearers {
+    /// Learn from a `CU_BEARER` record; a PDCP record becomes its row, with
+    /// its TEID. Other records give None.
+    pub fn feed(&mut self, r: &Record<'_>) -> Option<PdcpRecord> {
+        if let Some((key, teids)) = Self::bearer(r) {
+            self.teids.insert(key, teids);
+            return None;
+        }
+        let mut p = PdcpRecord::from_record(r)?;
+        p.teid = self
+            .teids
+            .get(&(r.ue, p.drb))
+            .map(|&(ul, dl)| if p.dir == 0 { ul } else { dl });
+        Some(p)
+    }
+
+    /// Learn a bearer only if it is new: a file's first pass, for the PDCP
+    /// records before the bearer's first repeat (a file starts with its run).
+    pub fn learn_first(&mut self, r: &Record<'_>) {
+        if let Some((key, teids)) = Self::bearer(r) {
+            self.teids.entry(key).or_insert(teids);
+        }
+    }
+
+    fn bearer(r: &Record<'_>) -> Option<((u16, u8), (u32, u32))> {
+        if r.type_id != CU_BEARER {
+            return None;
+        }
+        let at = |f: &str| field_offset(CU_BEARER, f).expect("a CU_BEARER field");
+        let u32_at = |i: usize| u32::from_le_bytes(r.raw[i..i + 4].try_into().unwrap());
+        Some((
+            (r.ue, r.raw[at("drb")]),
+            (u32_at(at("f1u_ul_teid")), u32_at(at("f1u_dl_teid"))),
+        ))
+    }
 }
 
 struct Offsets {
@@ -73,13 +127,14 @@ impl PdcpRecord {
                 fp: (r.flags & FLAG_FP != 0)
                     .then(|| u64::from_le_bytes(b[o.fp..o.fp + 8].try_into().unwrap())),
                 discarded: r.type_id == PDCP_DL && b[o.discarded] != 0,
+                teid: None,
             })
         })
     }
 
     pub fn csv(&self) -> String {
         format!(
-            "{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{}",
             self.t_ns,
             self.t_rx_ns,
             self.dir,
@@ -88,7 +143,8 @@ impl PdcpRecord {
             self.count,
             self.sdu_len,
             self.fp.map(|f| format!("{f:016x}")).unwrap_or_default(),
-            u8::from(self.discarded)
+            u8::from(self.discarded),
+            self.teid.map(|t| t.to_string()).unwrap_or_default()
         )
     }
 
@@ -110,6 +166,7 @@ impl PdcpRecord {
                 .then(|| u64::from_str_radix(f[7], 16).ok())
                 .flatten(),
             discarded: f[8] == "1",
+            teid: f.get(9).and_then(|v| v.parse().ok()),
         })
     }
 }
@@ -130,10 +187,15 @@ mod tests {
             sdu_len: 1400,
             fp: Some(0xabcdef),
             discarded: true,
+            teid: Some(0x3a7e),
         };
         assert_eq!(PdcpRecord::parse(&r.csv()), Some(r.clone()));
-        let none = PdcpRecord { fp: None, ..r };
+        let none = PdcpRecord {
+            fp: None,
+            teid: None,
+            ..r
+        };
         assert_eq!(PdcpRecord::parse(&none.csv()), Some(none));
-        assert_eq!(CSV_HEADER.split(',').count(), 9);
+        assert_eq!(CSV_HEADER.split(',').count(), 10);
     }
 }

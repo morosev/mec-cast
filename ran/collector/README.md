@@ -141,7 +141,9 @@ The status adds `trace_pdus` and `trace_pdus_incomplete`.
 **To trace-join.** With `TRACE_JOIN_ADDR` set (`host[:port]`, port 55620),
 each run's rows also go to [trace-join](../trace-join/README.md) as they are
 made, best effort: the DU's PDU rows, and the CU's PDCP records, one row each
-(`src/pdcp.rs`, columns `t_ns,t_rx_ns,dir,drb,sn_bits,count,sdu_len,fp,discarded`).
+(`src/pdcp.rs`, columns `t_ns,t_rx_ns,dir,drb,sn_bits,count,sdu_len,fp,discarded,teid`).
+`teid` is the PDU's F1-U TEID, from the CU-UP's bearer records (uplink, the
+CU-UP's; downlink, the DU's): with the SN it finds a ciphered PDU on F1-U.
 The lab's compose sets it to the infra host.
 
 ## Run

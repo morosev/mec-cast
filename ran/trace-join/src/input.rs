@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
-use ran_collector::pdcp::PdcpRecord;
+use ran_collector::pdcp::Bearers;
 use ran_collector::trace;
 
 use crate::{Datagram, Encap, Frame, PdcpRow, PduSummary, TapRow};
@@ -82,6 +82,8 @@ impl TapCsv {
             frame,
             env_seq: num("env_seq"),
             send_ns: get("send_ns").and_then(|v| v.parse().ok()),
+            teid: num("teid").map(|v| v as u32),
+            pdcp_sn: num("pdcp_sn").map(|v| v as u32),
         })
     }
 }
@@ -116,6 +118,13 @@ pub fn taps(run_dir: &Path) -> io::Result<Vec<(String, Vec<TapRow>)>> {
 /// The CU-UP's PDCP records in a `trace.rtr.zst`.
 pub fn pdcp(data: &[u8]) -> Vec<PdcpRow> {
     let mut out = Vec::new();
+    let mut bearers = Bearers::default();
+    // The records before a bearer's first repeat take its first TEIDs.
+    for frame in trace::frames(data) {
+        if let Ok((_, records)) = trace::decode(frame) {
+            records.iter().for_each(|r| bearers.learn_first(r));
+        }
+    }
     for frame in trace::frames(data) {
         let Ok((_, records)) = trace::decode(frame) else {
             continue;
@@ -123,7 +132,7 @@ pub fn pdcp(data: &[u8]) -> Vec<PdcpRow> {
         out.extend(
             records
                 .iter()
-                .filter_map(PdcpRecord::from_record)
+                .filter_map(|r| bearers.feed(r))
                 .map(PdcpRow::from),
         );
     }
