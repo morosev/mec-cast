@@ -1,0 +1,221 @@
+use super::*;
+
+const MS: i64 = 1_000_000;
+
+fn tap(site: &str, t_ms: i64, out: Option<bool>, encap: Encap, fp: u64) -> TapRow {
+    TapRow {
+        t_ns: t_ms * MS,
+        site: site.into(),
+        out,
+        encap,
+        fp: Some(fp),
+        ip_len: 1400,
+        datagram: None,
+        first_fragment: true,
+        frame: None,
+        env_seq: None,
+        send_ns: None,
+    }
+}
+
+fn pdcp(dir: Dir, t_rx_ms: i64, t_ms: i64, count: u32, fp: u64) -> PdcpRow {
+    PdcpRow {
+        dir,
+        t_ns: t_ms * MS,
+        t_rx_ns: t_rx_ms * MS,
+        drb: 1,
+        sn_bits: 18,
+        count,
+        sdu_len: 1400,
+        fp: Some(fp),
+        discarded: false,
+    }
+}
+
+fn du(dir: u8, first_ms: i64, done_ms: i64, sn: u32) -> PduSummary {
+    PduSummary {
+        t_first_ns: first_ms * MS,
+        t_last_ns: done_ms * MS,
+        t_sched_ns: Some((first_ms - 4) * MS),
+        t_done_ns: Some(done_ms * MS),
+        dir,
+        cell: 0,
+        ue: 0,
+        rnti: 0x4601,
+        drb: 1,
+        lcid: 4,
+        rlc_sn: Some(sn),
+        pdcp_hdr: Some(0x80_0000 | sn),
+        complete: true,
+        len: 1403,
+        segments: 3,
+        rlc_retx: 0,
+        tbs: 3,
+        prbs: 150,
+        harq_retx: 1,
+        mcs_min: Some(6),
+        first_slot: None,
+        last_slot: None,
+    }
+}
+
+#[test]
+fn an_uplink_packet_through_every_stage() {
+    let mut j = Joiner::new("ue", 0);
+    let mut first = tap("ue", 100, Some(true), Encap::Ip, 7);
+    first.send_ns = Some(99 * MS);
+    j.tap(first);
+    j.tap(tap("ran", 112, Some(true), Encap::F1u, 7));
+    j.tap(tap("ran", 113, Some(false), Encap::F1u, 7)); // the same packet arriving: later
+    j.pdcp(pdcp(Dir::Up, 113, 114, 0x40_0005, 7)); // COUNT's SN: 5
+    j.du(du(0, 105, 111, 5));
+    j.tap(tap("core", 115, Some(true), Encap::Gtpu, 7));
+    j.tap(tap("core", 116, Some(false), Encap::Ip, 7));
+    let mut out = Vec::new();
+    j.finish(&mut out);
+    assert_eq!(out.len(), 1);
+    let p = &out[0];
+    assert_eq!(p.dir, Some(Dir::Up));
+    let names: Vec<(String, i64)> = p
+        .segments()
+        .iter()
+        .map(|(a, b, d)| (format!("{}-{}", a.name(), b.name()), d / MS))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("app-ue", 1),
+            ("ue-du_first", 5),
+            ("du_first-du_done", 6),
+            ("du_done-f1u", 1),
+            ("f1u-cu_rx", 1),
+            ("cu_rx-cu_out", 1),
+            ("cu_out-n3", 1),
+            ("n3-n6", 1),
+        ]
+        .map(|(a, b)| (a.to_string(), b))
+    );
+    assert_eq!(
+        (p.pdcp_sn, p.du.as_ref().map(|d| d.harq_retx)),
+        (Some(5), Some(1))
+    );
+    assert_eq!(j.stats.du_joined, 1);
+}
+
+#[test]
+fn a_downlink_du_row_first_and_its_ack_kept_off_the_path() {
+    let mut j = Joiner::new("ue", 0);
+    // The DU's row comes before the CU-UP's record: it waits for it.
+    j.du(du(1, 21, 30, 9));
+    j.tap(tap("core", 10, Some(true), Encap::Ip, 8));
+    j.tap(tap("core", 11, Some(false), Encap::Gtpu, 8));
+    j.pdcp(pdcp(Dir::Down, 12, 13, 9, 8));
+    j.tap(tap("ue", 28, Some(false), Encap::Ip, 8));
+    let mut out = Vec::new();
+    j.finish(&mut out);
+    let p = &out[0];
+    assert_eq!(p.dir, Some(Dir::Down));
+    assert_eq!(p.at(Stage::DuFirst), Some(21 * MS));
+    assert_eq!(
+        p.at(Stage::DuDone),
+        None,
+        "downlink: the HARQ-ACK is not on the path"
+    );
+    let last = p.segments().last().copied().unwrap();
+    assert_eq!(
+        (last.0, last.1, last.2),
+        (Stage::DuFirst, Stage::Ue, 7 * MS)
+    );
+    assert!(
+        p.csv().contains(&format!(",{},", 30 * MS)),
+        "the ACK is in the row"
+    );
+}
+
+#[test]
+fn a_frame_takes_its_later_fragments_and_adds_them_up() {
+    let mut j = Joiner::new("ue", 0);
+    let d = Datagram {
+        src: "10.45.1.2".into(),
+        dst: "10.53.1.1".into(),
+        proto: 17,
+        ip_id: 42,
+    };
+    let frame = Frame::Rtps {
+        writer: "01".repeat(16),
+        sn: 77,
+    };
+    for (i, fp) in [11u64, 12, 13].into_iter().enumerate() {
+        let mut r = tap("ue", 100 + i as i64, Some(true), Encap::Ip, fp);
+        r.datagram = Some(d.clone());
+        r.first_fragment = i == 0;
+        if i == 0 {
+            r.frame = Some(frame.clone());
+            r.env_seq = Some(5);
+        }
+        j.tap(r);
+        j.tap(tap("core", 120 + i as i64, Some(false), Encap::Ip, fp));
+    }
+    let mut out = Vec::new();
+    j.finish(&mut out);
+    let mut frames = Frames::new(0);
+    out.iter().for_each(|p| frames.add(p));
+    let mut rows = Vec::new();
+    frames.finish(&mut rows);
+    assert_eq!(rows.len(), 1);
+    let f = &rows[0];
+    assert_eq!((f.packets, f.env_seq, f.dir), (3, Some(5), Some(Dir::Up)));
+    assert_eq!(f.first[Stage::Ue.index()], Some(100 * MS));
+    assert_eq!(f.last[Stage::N6.index()], Some(122 * MS));
+    assert!(f
+        .csv()
+        .starts_with(&format!("rtps:{}:77,uplink,5,3,", "01".repeat(16))));
+}
+
+#[test]
+fn windows_give_each_segments_percentiles() {
+    let mut w = Windows::new(1000 * MS, 0);
+    for i in 0..10 {
+        let mut p = Journey {
+            fp: i,
+            dir: Some(Dir::Up),
+            ..Journey::default()
+        };
+        p.see(Stage::Ue, (100 + i as i64) * MS);
+        p.see(Stage::N6, (100 + i as i64) * MS + (i as i64 + 1) * MS);
+        w.add(&p);
+    }
+    let mut rows = Vec::new();
+    w.finish(&mut rows);
+    assert_eq!(rows.len(), 1);
+    let r = &rows[0];
+    assert_eq!(
+        (r.segment(), r.n, r.p50_ns, r.p95_ns, r.max_ns),
+        ("ue-n6".into(), 10, 5 * MS, 10 * MS, 10 * MS)
+    );
+}
+
+#[test]
+fn live_a_journey_goes_once_it_settled() {
+    let mut j = Joiner::new("ue", 500 * MS);
+    j.tap(tap("ue", 100, Some(true), Encap::Ip, 1));
+    j.tap(tap("ue", 400, Some(true), Encap::Ip, 2));
+    let mut out = Vec::new();
+    j.poll(&mut out);
+    assert!(out.is_empty());
+    j.tap(tap("ue", 700, Some(true), Encap::Ip, 3));
+    j.poll(&mut out);
+    assert_eq!(out.iter().map(|p| p.fp).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn twelve_bit_pdcp_sns_join_too() {
+    let mut j = Joiner::new("ue", 0);
+    let mut row = du(0, 5, 6, 0);
+    row.pdcp_hdr = Some(0x8a_bc00); // D/C, SN 0xabc, then the first payload byte
+    j.du(row);
+    let mut p = pdcp(Dir::Up, 7, 7, 0x1abc, 3);
+    p.sn_bits = 12;
+    j.pdcp(p);
+    assert_eq!(j.stats.du_joined, 1);
+}

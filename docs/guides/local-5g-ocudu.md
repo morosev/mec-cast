@@ -616,6 +616,15 @@ The uplink's 182 ms is queueing: the stream's ~6.4 Mbit/s fills this link's
 ~6 Mbit/s uplink. Over ZMQ the air segment is not real time; the others are
 this host's own processing.
 
+With the fork's exporter on (2.6), trace-join adds the DU's and CU-UP's own
+stages to the taps', and adds packets up by application frame:
+
+```bash
+cargo run --release -p trace-join -- runs/<run_id>   # writes runs/<run_id>/trace-join/
+```
+
+[ran/trace-join](../../ran/trace-join/README.md) names the stages.
+
 ### 2.8 Tear down
 
 ```bash

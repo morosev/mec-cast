@@ -60,6 +60,8 @@ max over the packets both saw. A point that saw less than `--min-coverage`
 sites are found, not configured: the lab's ue, du, cu and edge, the local
 testbed's ue, ran and core. Cross-host segments are as good as PTP. Standard
 library only. Tested in `ran/py/tests`.
+[ran/trace-join](../ran/trace-join/README.md) adds the DU's and CU-UP's own
+stages and the frames.
 
 ## lidar_dataset.py — a recorded lidar dataset into the replay format
 

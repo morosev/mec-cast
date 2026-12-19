@@ -23,6 +23,7 @@ Each run produces `runs/<run_id>/`:
 | `ran-du/trace.rtr` | The OCUDU fork's per-packet trace records, as they arrived ([ran/trace/format.md](../../ran/trace/format.md)); `ran-cu/trace.rtr` holds the CU-UP's. Only with the fork's exporter on |
 | `ran-du/pdus.csv` | One row per PDCP PDU through the DU, rebuilt from the trace: its TBs, PRBs, HARQ and RLC retransmissions, and when it was scheduled and done ([ran/collector](../../ran/collector/README.md#trace-records)) |
 | `pkt-<site>/packets.csv` | One row per IP packet a packet tap saw ([ran/pkt-tap](../../ran/pkt-tap/README.md)) |
+| `trace-join/` | Each packet's path through the RAN, its frames and per-second segment percentiles: written by [trace-join](../../ran/trace-join/README.md) from the files above |
 | `ran-kpm/` | The E2 xApp's run: `kpi.csv` (same schema, `source=kpm`), `indications.jsonl`, `control.csv` (ADR-0011) |
 | `render-<j>/samples.csv` | Per-frame samples, renderer side (site 2) — only with the return path on |
 | `render-<j>/session.rrd` | Replayable Rerun recording — only with `RENDER_SINK=rerun` |

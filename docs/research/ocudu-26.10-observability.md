@@ -451,3 +451,7 @@ fixtures `srsran_26.10.0.lab.jsonl` (DU) and `srsran_26.10.0.cu.lab.jsonl` (CU).
   50 µs; PDCP delivery 0. Downlink, PDCP to the DU's first TB 0.7 ms and the TB to its
   HARQ-ACK 8.2 ms. For 55 uplink packets the first grant came before the packet reached
   the UE's tun: the UE filled a TB granted earlier.
+- **Joined per frame** (trace-join, a DDS run of 5 000 points at 5 Hz): every frame's 44
+  IP fragments mapped to its RTPS sample. Of 149 frames, 145 were followed from the UE tap
+  to N6. From the first packet at the UE to the last at N6 took p50 173.88 ms, against the
+  edge's own `network_ns` of 174.35 ms for the same frames; a frame needed 185 TBs (p50).

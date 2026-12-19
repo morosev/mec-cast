@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["telemetry", "ran/collector", "ran/pkt-tap"]
+members = ["telemetry", "ran/collector", "ran/pkt-tap", "ran/trace-join"]
 # Vendored third-party crates carry their own Cargo.toml (and their own
 # workspace). Excluding the directory keeps cargo from ever trying to pull
 # them into this workspace.
