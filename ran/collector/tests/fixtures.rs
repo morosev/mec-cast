@@ -152,3 +152,47 @@ fn the_ocudu_capture_yields_rlc_and_mac_rows_under_the_rnti() {
     }
     assert!(rlc > 0 && mac > 0, "rlc={rlc} mac={mac}");
 }
+
+/// The DU capture from mec-cast's OCUDU fork running `odu` (split from `ocu`)
+/// also carries the upper PHY's report, `enable_du_low`.
+#[test]
+fn the_ocudu_du_capture_yields_phy_rows() {
+    use ran_collector::normalise::{normalise_json_with, UeIndex};
+
+    let text = std::fs::read_to_string(testdata().join("srsran_26.10.0.lab.jsonl")).unwrap();
+    let mut index = UeIndex::new();
+    let phy = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .flat_map(|l| normalise_json_with(&serde_json::from_str(l).unwrap(), &mut index))
+        .filter(|row| row.metric.starts_with("du.phy."))
+        .count();
+    assert!(phy > 0, "no du.phy.* rows");
+}
+
+/// The CU capture from `ocu`: PDCP from the CU-UP, NGAP and RRC from the
+/// CU-CP, none of them per UE.
+#[test]
+fn the_ocudu_cu_capture_yields_pdcp_ngap_and_rrc_rows() {
+    use ran_collector::normalise::{normalise_json_with, UeIndex};
+
+    let text = std::fs::read_to_string(testdata().join("srsran_26.10.0.cu.lab.jsonl")).unwrap();
+    let mut index = UeIndex::new();
+    let (mut pdcp, mut ngap, mut rrc) = (0, 0, 0);
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        for row in normalise_json_with(&serde_json::from_str(line).unwrap(), &mut index) {
+            assert!(row.ue.is_empty(), "{} names a UE", row.metric);
+            if row.metric.starts_with("cu.up.pdcp.") {
+                pdcp += 1;
+            } else if row.metric.starts_with("cu.cp.ngap.") {
+                ngap += 1;
+            } else if row.metric.starts_with("cu.cp.rrc.") {
+                rrc += 1;
+            }
+        }
+    }
+    assert!(
+        pdcp > 0 && ngap > 0 && rrc > 0,
+        "pdcp={pdcp} ngap={ngap} rrc={rrc}"
+    );
+}

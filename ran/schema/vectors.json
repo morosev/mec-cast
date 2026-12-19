@@ -1967,7 +1967,7 @@
      "ue": "",
      "metric": "du.phy.ul.algo_efficiency.evm",
      "value": 0.05,
-     "unit": ""
+     "unit": "ratio"
     },
     {
      "source": "json",

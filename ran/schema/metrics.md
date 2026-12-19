@@ -182,7 +182,7 @@ table that both generators share:
 | `throughput_per_nof_layers_mresps` (array of 4) | `throughput_<k>layer_reps`, k = 1…4 | RE/s | 10⁶ |
 | `avg_cb_size_bits`, `average_cb_size_bits` | `cb_size_avg_bits` | bit | 1 |
 | `cpu_usage_percent` | `cpu_usage` | % | 1 |
-| `bler` / `sinr_db` / `evm` | same | ratio / dB / "" | 1 |
+| `bler` / `sinr_db` / `evm` | same | ratio / dB / ratio | 1 |
 
 Another numeric leaf becomes `<path>.raw.<key>`, and another numeric array
 `<path>.raw.<key>_mean`. Strings such as `max_latency_slot` produce no row.
@@ -216,7 +216,7 @@ percent of one core.
 | `ul.fec.throughput_bps`, `.cpu_usage` | bit/s, % | `ul.fec.*` | |
 | `ul.algo_efficiency.bler` | ratio | `ul.algo_efficiency.bler`: (CBs − CRC passes) / CBs over the report | |
 | `ul.algo_efficiency.sinr_db` | dB | `ul.algo_efficiency.sinr_db`, from the last channel estimate, not an average | |
-| `ul.algo_efficiency.evm` | "" | `ul.algo_efficiency.evm`, from the last channel estimate | **unit** |
+| `ul.algo_efficiency.evm` | ratio | `ul.algo_efficiency.evm`, from the last channel estimate: RMS error against a unit-power constellation | |
 | `ul.latency_avg_ns`, `ul.latency_max_ns`, `ul.throughput_bps`, `ul.cpu_usage` | ns, bit/s, % | `ul.average_latency_us`, `ul.max_latency_us`, `ul.average_throughput_mbps`, `ul.cpu_usage_percent`: the whole PUSCH processing | |
 
 ### CU-UP (`cu-up`)

@@ -354,12 +354,8 @@ Quirks seen in the writers:
 
 ## 11. Not settled, and why
 
-- **Not observed live.** None of the JSON shapes, the F1/ZMQ split settings or the
-  schedtrace output has been seen on a running system. That is Phase 0 item 2.
-  The du/cu files stay marked "verify" until then, except for what §9 settles from the source.
-- **Units not settled from the source.** The units of the DU-low `bler`/`evm` fields, and the
-  serialisation of the CU-CP `rrc_connection_resume` counters, need a live message.
-  `o_du_low.cpp` and `cu_cp_json_helper.cpp:114-123` do not settle them.
+- **Seen live only over ZMQ.** §12 is the VM, with srsUE. The lab's USRP, a COTS modem and an
+  F1 between two hosts have not run.
 - **x86_64.** Only `--configure-only` ran there, in a container. The first full x86_64 build will
   be the lab's.
 - **Executor choice for bearer setup.** The CU-UP's E1AP procedures run on the CU-UP
@@ -368,3 +364,40 @@ Quirks seen in the writers:
   change the recommendation in §7: these are rare events for an MPMC queue.
 - **Slot time.** How far the mapper's time leads the air is not settled from the
   source; it belongs to Phase 4.
+
+## 12. Seen live (December 2026)
+
+The fork (`e0db566aac`) in the lima VM, srsUE over ZMQ, every source in §2, §3 and §10
+switched on, then iperf3 UDP at 10 Mbit/s each way. Run once as the single `gnb` and once as
+`ocu` + `odu` split with the configs of `deploy/local-5g/` (§9's defaults, unchanged). The
+captures stay in the VM (`~/captures/2026-12-19-*`); the trimmed JSON is the collector's
+fixtures `srsran_26.10.0.lab.jsonl` (DU) and `srsran_26.10.0.cu.lab.jsonl` (CU).
+
+- **Every key of §8 was accepted, and every layer of §10 behaved as read:** the DU's `du`,
+  `cells`, `rlc_metrics` and `du_low`, the CU's `cu-up` (PDCP only) and `cu-cp`, both binaries'
+  `executor_metrics`, `app_resource_usage` and `buffer_pool`. `du_proc`, `ru` (SDR), E1AP and
+  NR-U sent no JSON. At a 100 ms period, about 10 DU reports a second arrived.
+- **The split needs no F1 keys** (§9): `ocu` printed `F1-C: Listening … 127.0.10.1, port
+  38472`, and `odu` `F1-C: Connection to CU-CP on 127.0.10.1:38472 completed`. Throughput
+  matched the single `gnb`.
+- **pcaps.** All link type 252 (exported PDU). In the split, `du_f1u.pcap` and `cu_f1u.pcap`
+  held the same number of records (36 564), and N3 32 628, for 40 s of traffic.
+- **`timestamp`** is an ISO 8601 string in UTC without a zone suffix, at millisecond
+  resolution, not a number.
+- **EVM** is a plain ratio: the RMS error against a unit-power constellation
+  (`lib/phy/upper/channel_modulation/evm_calculator_generic_impl.cpp`). **BLER** is a ratio
+  too. The CU-CP's RRC resume counters arrive as plain counts.
+- **The first CU-UP PDCP report after start can be garbage** (`ul.average_throughput_mbps`
+  343 597, latency 2e-8 µs) in the single `gnb`. It did not recur in the split.
+- **Scheduler log** (`log.mac_level: debug`): per slot, `Slot decisions` with each grant's
+  HARQ id, PRB range, symbols, TBS, rv, `nrtx`, OLLA offset and k1/k2, and the UL DCI line
+  carries the **PUSCH MCS** too. Separately: HARQ-ACK, CSI, `Failed to allocate PUSCH. Cause:
+  No space`. About 1.8 MB/s of log with everything at info and MAC at debug.
+- **PHY log at info** has one line per PUSCH: CRC, LDPC iterations, SINR and decode time.
+- **schedtrace** decodes with `schedlog` (83 000 lines from 50 s). `schedlog` stamps each
+  line with its own decode time and prints `pci=0` for the cell the log calls `pci=1`: join
+  on slot numbers, not on its printed times.
+- **The event tracer** writes Chrome-trace spans per executor (`slot_ind_exec`,
+  `ue_ul_exec`, `cu_up_ue_ul_exec`…) with `"pid": {}`, which some viewers reject.
+- **Capacity on this testbed:** downlink 10 Mbit/s without loss; uplink about 6 Mbit/s,
+  PUSCH at QPSK and an SINR near 0 dB with srsUE's ZMQ gains.

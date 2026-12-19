@@ -1,0 +1,11 @@
+{
+  "srsran_version": "26.10.0",
+  "transport": "ws",
+  "ran_node": "cu",
+  "run_id": "01a28d93-4f1b-7000-b381-45f711f4f08a",
+  "captured_utc": "2026-12-19T09:14:13Z",
+  "host": "lima-ran",
+  "reports": 120,
+  "skipped_malformed": 0,
+  "source": "runs/01a28d93-4f1b-7000-b381-45f711f4f08a/ran-cu/reports.jsonl"
+}

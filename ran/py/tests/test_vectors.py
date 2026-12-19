@@ -56,10 +56,13 @@ def test_non_objects_produce_nothing():
     assert normalise_kpm({}) == []
 
 
-def test_every_fixture_normalises_to_ue_rows():
-    """Every collector fixture yields per-UE rows, whichever layout it uses."""
+def test_every_du_fixture_normalises_to_ue_rows():
+    """Every DU fixture yields per-UE rows, whichever layout it uses. A CU
+    capture (*.cu.lab.jsonl) has none: PDCP, NGAP and RRC are not per UE."""
     testdata = pathlib.Path(__file__).resolve().parents[2] / "collector" / "testdata"
     for path in sorted(testdata.glob("*.jsonl")):
+        if ".cu." in path.name:
+            continue
         ue_rows = [
             r
             for line in path.read_text().splitlines()
@@ -109,6 +112,25 @@ def test_the_ocudu_capture_is_fully_mapped():
             for r in normalise_json(json.loads(line), index):
                 units[r.metric] = r.unit
     assert units
+    assert sorted(m for m in units if "raw." in m) == []
+    assert sorted(m for m, unit in units.items() if not unit) == []
+
+
+def test_the_ocudu_cu_capture_is_fully_mapped():
+    """The same for the CU's capture, and none of its rows names a UE."""
+    path = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "collector"
+        / "testdata"
+        / "srsran_26.10.0.cu.lab.jsonl"
+    )
+    index, units = UeIndex(), {}
+    for line in path.read_text().splitlines():
+        if line.strip():
+            for r in normalise_json(json.loads(line), index):
+                assert not r.ue, r.metric
+                units[r.metric] = r.unit
+    assert any(m.startswith("cu.up.pdcp.") for m in units)
     assert sorted(m for m in units if "raw." in m) == []
     assert sorted(m for m, unit in units.items() if not unit) == []
 

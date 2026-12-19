@@ -296,10 +296,11 @@ const LEAF: &[(&str, &str, &str, f64)] = &[
     ("cpu_usage_percent", "cpu_usage", "%", 1.0),
     // (CBs - CRC passes) / CBs over the report.
     ("bler", "bler", "ratio", 1.0),
-    // From the last channel estimate, not an average. OCUDU does not say
-    // what the EVM is expressed in: verify.
+    // From the last channel estimate, not an average. The EVM is the RMS
+    // error against a unit-power constellation (evm_calculator_generic_impl.cpp):
+    // a plain ratio, 0.1 = 10 %.
     ("sinr_db", "sinr_db", "dB", 1.0),
-    ("evm", "evm", "", 1.0),
+    ("evm", "evm", "ratio", 1.0),
 ];
 
 /// Where a metric's scale is not its leaf's: (metric, scale). OCUDU computes
