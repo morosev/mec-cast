@@ -243,7 +243,8 @@ HARQ retransmission resends the stored TB and makes no new `MAC_SDU`.
 
 A DRB as the DU set it up, keyed by the header's `ue`. `rnti` is 0: the DU
 manager creates the DRB without it, and the grants map `ue` to the RNTI. The
-record has its `drb` id and `lcid`, `rlc_mode` and
+record has its `drb` id and `lcid`, `rlc_mode` (OCUDU's: 0 TM, 1 UM
+bidirectional, 2 UM uplink only, 3 UM downlink only, 4 AM) and
 `rlc_sn_bits`, and its F1-U tunnels: `f1u_ul_teid` the CU-UP's (where the DU
 sends uplink), `f1u_dl_teid` the DU's own. These TEIDs are the ones on F1-U,
 where the packet taps see them.

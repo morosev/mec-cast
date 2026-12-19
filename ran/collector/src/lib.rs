@@ -24,6 +24,7 @@
 #[cfg(feature = "admin")]
 use mec_cast_telemetry::admin;
 pub mod normalise;
+pub mod pdus;
 pub mod source;
 pub mod trace;
 
@@ -767,6 +768,8 @@ fn accumulate(mut total: RunReport, one: RunReport) -> RunReport {
     t.streams += o.streams;
     t.bytes_written += o.bytes_written;
     t.write_errors += o.write_errors;
+    t.pdus += o.pdus;
+    t.pdus_incomplete += o.pdus_incomplete;
     total
 }
 
@@ -782,6 +785,7 @@ fn report_json(report: &RunReport) -> Value {
         "trace_records": report.trace.records,
         "trace_lost": report.trace.lost,
         "trace_exporter_dropped": report.trace.exporter_dropped,
+        "trace_pdus": report.trace.pdus,
     })
 }
 

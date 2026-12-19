@@ -101,6 +101,41 @@ host's collector. A second thread receives them, apart from the metrics loop:
 With no exporter sending, the tap stays idle and the run has an empty
 `trace.rtr`.
 
+**The DU's PDUs** (`src/pdus.rs`). The DU's collector also rebuilds each PDCP
+PDU from the trace and writes one row per PDU to `<run>/ran-du/pdus.csv`. The
+same rows come from a recorded trace with:
+
+```bash
+ran-collector pdus runs/<run_id>/ran-du/trace.rtr > pdus.csv
+```
+
+How a row is built:
+- **Segments.** RLC headers are read from the `MAC_SDU` snaps, using the
+  bearer's mode and SN length from `DU_BEARER`. Segments are joined by SN and
+  offset.
+- **TBs.** Each PDU gets the transport blocks that carried it: their grants,
+  HARQ attempts and outcome (`CRC` uplink, `HARQ_ACK` downlink).
+- **When it is written.** A complete PDU is written 50 ms (uplink) or 500 ms
+  (downlink) after its last segment, so its outcome can arrive first. An
+  incomplete one is written after 2 s, or at the run's end, with
+  `complete` 0.
+
+| Column | Meaning |
+|---|---|
+| `t_first_ns`, `t_last_ns` | Its first and last segment's `MAC_SDU`: demultiplexed uplink, assembled downlink |
+| `t_sched_ns` | The grant of its first TB's first transmission. Uplink, this can come before the packet reached the UE's IP stack: the UE fills a TB granted earlier |
+| `t_done_ns` | Uplink, the segment that completed it, once every TB's CRC was good. Downlink, the HARQ-ACK of its last TB, which comes after the UE has the packet. Empty if an outcome was missed |
+| `dir`, `cell`, `ue`, `rnti`, `drb`, `lcid` | 0 uplink, 1 downlink; who and which bearer |
+| `rlc_sn`, `pdcp_hdr` | The RLC SN (empty for an unsegmented UM SDU), and the PDU's first three bytes in hex: the PDCP header. With the CU-UP's `sn_bits` it gives the PDCP SN that joins `PDCP_UL` or `PDCP_DL` |
+| `complete`, `len` | Whether every byte arrived; the SDU's length, or the bytes seen |
+| `segments`, `rlc_retx` | RLC PDUs that carried it; of those, segments received again |
+| `tbs`, `prbs`, `mcs_min` | Its TBs, their PRBs (shared with other PDUs in the same TBs), the lowest MCS |
+| `harq_retx` | HARQ retransmissions its TBs needed |
+| `first_sfn`, `first_slot`, `last_sfn`, `last_slot` | The slot of its first TB's first transmission, and of the transmission that completed it |
+
+The status adds `trace_pdus` and `trace_pdus_incomplete`. The rows are not yet
+sent to the infra host: a joiner (`trace-join`) will take them.
+
 ## Run
 
 ```bash

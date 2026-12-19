@@ -28,6 +28,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
+use crate::pdus::{PduSummary, Reassembler};
+
 pub const MAGIC: &[u8; 4] = b"MCTR";
 pub const VERSION: u8 = 1;
 pub const DATAGRAM_HEADER: usize = 24;
@@ -218,6 +220,19 @@ pub fn type_name(type_id: u16) -> Option<&'static str> {
     layout(type_id).map(|(name, _)| name)
 }
 
+/// Where a known type's field starts in its record, header included.
+pub fn field_offset(type_id: u16, field: &str) -> Option<usize> {
+    let (_, body) = layout(type_id)?;
+    let mut at = RECORD_HEADER;
+    for (name, kind) in body {
+        if *name == field {
+            return Some(at);
+        }
+        at += kind.len();
+    }
+    None
+}
+
 /// A known type's length in bytes, header included.
 pub fn size(type_id: u16) -> Option<usize> {
     layout(type_id)
@@ -395,6 +410,9 @@ pub struct TraceStats {
     pub streams: u64,
     pub bytes_written: u64,
     pub write_errors: u64,
+    /// PDCP PDUs the DU's reassembly completed, and those it let go incomplete.
+    pub pdus: u64,
+    pub pdus_incomplete: u64,
 }
 
 impl TraceStats {
@@ -408,6 +426,8 @@ impl TraceStats {
             streams: self.streams - base.streams,
             bytes_written: self.bytes_written - base.bytes_written,
             write_errors: self.write_errors - base.write_errors,
+            pdus: self.pdus - base.pdus,
+            pdus_incomplete: self.pdus_incomplete - base.pdus_incomplete,
         }
     }
 
@@ -420,6 +440,8 @@ impl TraceStats {
         into["trace_exporter_dropped"] = json!(self.exporter_dropped);
         into["trace_streams"] = json!(self.streams);
         into["trace_write_errors"] = json!(self.write_errors);
+        into["trace_pdus"] = json!(self.pdus);
+        into["trace_pdus_incomplete"] = json!(self.pdus_incomplete);
     }
 }
 
@@ -437,9 +459,34 @@ struct Shared {
     run_base: TraceStats,
     streams: HashMap<u32, Stream>,
     build: String,
+    /// The DU's PDCP PDUs, rebuilt from its MAC_SDU records: None at the CU.
+    pdus: Option<Reassembler>,
+    pdu_file: Option<BufWriter<File>>,
+    rows: Vec<PduSummary>,
 }
 
 impl Shared {
+    /// Count the rows the reassembly let go, and keep them while a run is recorded.
+    fn write_rows(&mut self) {
+        if self.rows.is_empty() {
+            return;
+        }
+        if let Some(re) = self.pdus.as_mut() {
+            re.count(&self.rows);
+            self.total.pdus = re.stats.complete;
+            self.total.pdus_incomplete = re.stats.incomplete;
+        }
+        if let Some(f) = self.pdu_file.as_mut() {
+            for r in &self.rows {
+                if writeln!(f, "{}", r.csv()).is_err() {
+                    self.total.write_errors += 1;
+                    break;
+                }
+            }
+        }
+        self.rows.clear();
+    }
+
     fn exporter_dropped(&self) -> u64 {
         self.streams
             .values()
@@ -492,6 +539,12 @@ impl Shared {
                 _ => {}
             }
         }
+        if let Some(re) = self.pdus.as_mut() {
+            for r in &records {
+                re.feed(r, &mut self.rows);
+            }
+        }
+        self.write_rows();
         self.total.exporter_dropped = self.exporter_dropped();
         if let Some(file) = self.file.as_mut() {
             let ok = file
@@ -517,16 +570,23 @@ pub struct TraceTap {
 
 /// The trace file's name in a run's `ran-<node>/` folder.
 pub const FILE_NAME: &str = "trace.rtr";
+/// The DU's PDU rows, beside it.
+pub const PDU_FILE_NAME: &str = "pdus.csv";
 
 impl TraceTap {
     /// Bind `addr` and start receiving. Datagrams arriving while no run is
     /// recorded are checked and counted, and not kept.
-    pub fn spawn(addr: &str, stop: Arc<AtomicBool>) -> std::io::Result<TraceTap> {
+    /// With `pdus` (the DU), it also rebuilds each PDCP PDU and keeps one row
+    /// per PDU in the run's `pdus.csv` ([`crate::pdus`]).
+    pub fn spawn(addr: &str, pdus: bool, stop: Arc<AtomicBool>) -> std::io::Result<TraceTap> {
         let socket = UdpSocket::bind(addr)?;
         socket.set_read_timeout(Some(Duration::from_millis(200)))?;
         set_receive_buffer(&socket, 4 << 20);
         let local = socket.local_addr()?;
-        let shared = Arc::new(Mutex::new(Shared::default()));
+        let shared = Arc::new(Mutex::new(Shared {
+            pdus: pdus.then(Reassembler::new),
+            ..Shared::default()
+        }));
         let thread = {
             let shared = Arc::clone(&shared);
             std::thread::Builder::new()
@@ -556,6 +616,18 @@ impl TraceTap {
         if let Some(mut old) = s.file.take() {
             let _ = old.flush();
         }
+        if let Some(mut old) = s.pdu_file.take() {
+            let _ = old.flush();
+        }
+        if s.pdus.is_some() {
+            let path = out_dir.join(PDU_FILE_NAME);
+            let fresh = std::fs::metadata(&path).map_or(true, |m| m.len() == 0);
+            let mut f = BufWriter::new(OpenOptions::new().create(true).append(true).open(path)?);
+            if fresh {
+                writeln!(f, "{}", crate::pdus::CSV_HEADER)?;
+            }
+            s.pdu_file = Some(f);
+        }
         s.file = Some(BufWriter::with_capacity(1 << 20, file));
         s.run_base = s.total;
         Ok(())
@@ -564,6 +636,15 @@ impl TraceTap {
     /// Stop keeping datagrams; the run's accounting.
     pub fn stop(&self) -> TraceStats {
         let mut s = self.shared.lock().unwrap();
+        // The PDUs still open go into this run's file, as they stand.
+        let s = &mut *s;
+        if let Some(re) = s.pdus.as_mut() {
+            re.finish(&mut s.rows);
+        }
+        s.write_rows();
+        if let Some(mut file) = s.pdu_file.take() {
+            let _ = file.flush();
+        }
         if let Some(mut file) = s.file.take() {
             let _ = file.flush();
         }
@@ -611,7 +692,11 @@ fn receive(socket: UdpSocket, shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>)
         }
         if last_flush.elapsed() >= Duration::from_secs(1) {
             last_flush = Instant::now();
-            if let Some(f) = shared.lock().unwrap().file.as_mut() {
+            let mut s = shared.lock().unwrap();
+            if let Some(f) = s.file.as_mut() {
+                let _ = f.flush();
+            }
+            if let Some(f) = s.pdu_file.as_mut() {
                 let _ = f.flush();
             }
         }

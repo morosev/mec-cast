@@ -442,3 +442,12 @@ fixtures `srsran_26.10.0.lab.jsonl` (DU) and `srsran_26.10.0.cu.lab.jsonl` (CU).
   UE's tun interface downlink (4 527) had its `PDCP_DL`; uplink 8 749 of 8 910 had their
   `PDCP_UL`. The other 161 were all sent in the run's last 0.5 s and were still queued
   for the saturated uplink (p95 0.47 s from the UE to the CU-UP) when the run stopped.
+- **The DU's PDU rows** (ran-collector's `pdus.csv`, from the same run's trace): 8 902
+  uplink PDCP PDUs, 8 900 complete, and 4 605 downlink. Of the complete ones, 8 889 and
+  4 599 matched a CU-UP record on PDCP SN and length. A 1 400-byte DDS packet took two to
+  four TBs uplink (three for 75 %); 1.4 % of PDUs needed a HARQ retransmission. Uplink, for 8 749 packets
+  followed from the UE's tun: queueing in the UE before its first grant p50 101 ms
+  (p95 462); grant to the last segment demultiplexed p50 5.4 ms; DU to the CU-UP's PDCP
+  50 µs; PDCP delivery 0. Downlink, PDCP to the DU's first TB 0.7 ms and the TB to its
+  HARQ-ACK 8.2 ms. For 55 uplink packets the first grant came before the packet reached
+  the UE's tun: the UE filled a TB granted earlier.

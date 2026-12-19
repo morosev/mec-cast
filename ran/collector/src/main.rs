@@ -42,6 +42,28 @@ fn env(name: &str) -> Option<String> {
 }
 
 fn main() -> std::io::Result<()> {
+    // `ran-collector pdus FILE`: a DU trace file's PDU rows, on stdout.
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("pdus") {
+        let Some(path) = args.get(2) else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "usage: ran-collector pdus <ran-du/trace.rtr>",
+            ));
+        };
+        let (rows, malformed) = ran_collector::pdus::from_file(&std::fs::read(path)?);
+        use std::io::Write as _;
+        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        writeln!(out, "{}", ran_collector::pdus::CSV_HEADER)?;
+        for r in &rows {
+            writeln!(out, "{}", r.csv())?;
+        }
+        eprintln!(
+            "[ran-collector] {} PDUs, {malformed} malformed datagrams",
+            rows.len()
+        );
+        return Ok(());
+    }
     let invalid = |e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e);
     let node = RanNode::parse(&env("RAN_NODE").unwrap_or_default()).map_err(invalid)?;
     let kind =
@@ -66,7 +88,11 @@ fn main() -> std::io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let trace_addr = env("RAN_TRACE_ADDR").unwrap_or_else(|| node.default_trace_addr().into());
     if !matches!(trace_addr.as_str(), "off" | "0" | "false" | "no") {
-        let tap = ran_collector::trace::TraceTap::spawn(&trace_addr, Arc::clone(&stop))?;
+        let tap = ran_collector::trace::TraceTap::spawn(
+            &trace_addr,
+            node == RanNode::Du,
+            Arc::clone(&stop),
+        )?;
         eprintln!("[ran-collector] trace records on udp {}", tap.local_addr());
         cfg.trace = Some(tap);
     }

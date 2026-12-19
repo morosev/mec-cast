@@ -127,7 +127,7 @@ fn record_hex(name: &str) -> Vec<u8> {
 #[test]
 fn a_run_keeps_its_datagrams_and_counts_what_was_lost() {
     let stop = Arc::new(AtomicBool::new(false));
-    let tap = TraceTap::spawn("127.0.0.1:0", Arc::clone(&stop)).unwrap();
+    let tap = TraceTap::spawn("127.0.0.1:0", true, Arc::clone(&stop)).unwrap();
     let to = tap.local_addr();
     let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
 
@@ -174,6 +174,10 @@ fn a_run_keeps_its_datagrams_and_counts_what_was_lost() {
     assert_eq!(frames[0], &kept[0][..]);
     assert_eq!(frames[2], &kept[3][..]);
     assert_eq!(run.bytes_written, file.len() as u64);
+
+    // The DU's PDU rows: none here (no MAC_SDU), but the file and its header.
+    let pdus = std::fs::read_to_string(dir.join(trace::PDU_FILE_NAME)).unwrap();
+    assert_eq!(pdus.trim_end(), ran_collector::pdus::CSV_HEADER);
 
     // After the run: counted again, not kept.
     tx.send_to(&datagram(9, 1, &[record_hex("slot_clock")]), to)
