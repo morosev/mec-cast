@@ -12,8 +12,8 @@
 //!   ADMIN_URL           the admin service: node join-<host>-0, its status the
 //!                       admin's run's sources and join counts (optional)
 //!
-//! Reads a run folder (the taps' `pkt-*/packets.csv`, `ran-du/trace.rtr`,
-//! `ran-cu/trace.rtr`), joins them, and writes `RUN_DIR/trace-join/`:
+//! Reads a run folder (the taps' `pkt-*/packets.csv`, `ran-du/trace.rtr.zst`,
+//! `ran-cu/trace.rtr.zst`), joins them, and writes `RUN_DIR/trace-join/`:
 //! `journeys.csv` (one row per packet), `frames.csv` (per application frame)
 //! and `windows.csv` (each segment's percentiles per second). Prints a summary.
 
@@ -113,8 +113,8 @@ fn main() -> io::Result<()> {
         }
     }
     for (node, load) in [("cu", true), ("du", false)] {
-        let file = run_dir.join(format!("ran-{node}/trace.rtr"));
-        let Ok(data) = std::fs::read(&file) else {
+        let file = ran_collector::trace::find_file(&run_dir.join(format!("ran-{node}")));
+        let Ok(data) = ran_collector::trace::read_file(&file) else {
             eprintln!("[trace-join] no {}", file.display());
             continue;
         };

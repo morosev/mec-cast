@@ -20,7 +20,7 @@ Each run produces `runs/<run_id>/`:
 | `ran-du/samples.csv` | One row per DU metrics report: arrival and the report's own stamp (`network_ns` = metrics lag). `ran-cu/` holds the same three files for the CU. Single-instance, no suffix |
 | `ran-du/reports.jsonl` | Every DU report verbatim — the RAN KPIs themselves. `scripts/ran-fixture.sh` turns it into a test fixture |
 | `ran-du/kpi.csv` | The same reports normalised: one row per metric, canonical names and units ([ran/schema](../../ran/schema/metrics.md)) |
-| `ran-du/trace.rtr` | The OCUDU fork's per-packet trace records, as they arrived ([ran/trace/format.md](../../ran/trace/format.md)); `ran-cu/trace.rtr` holds the CU-UP's. Only with the fork's exporter on |
+| `ran-du/trace.rtr.zst` | The OCUDU fork's per-packet trace records, as they arrived, zstd-compressed ([ran/trace/format.md](../../ran/trace/format.md)); `ran-cu/trace.rtr.zst` holds the CU-UP's. Only with the fork's exporter on |
 | `ran-du/pdus.csv` | One row per PDCP PDU through the DU, rebuilt from the trace: its TBs, PRBs, HARQ and RLC retransmissions, and when it was scheduled and done ([ran/collector](../../ran/collector/README.md#trace-records)) |
 | `pkt-<site>/packets.csv` | One row per IP packet a packet tap saw ([ran/pkt-tap](../../ran/pkt-tap/README.md)) |
 | `trace-join/` | Each packet's path through the RAN, its frames and per-second segment percentiles: written by [trace-join](../../ran/trace-join/README.md): live on the infra host as the run goes, or offline from the files above |

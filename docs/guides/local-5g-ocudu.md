@@ -554,11 +554,11 @@ The admin then shows four nodes: the DU (`du-<host>-0`), the CU
 KPIs land in `runs/<run_id>/ran-du/` and `runs/<run_id>/ran-cu/` (`kpi.csv`,
 `samples.csv`, `reports.jsonl`), joined to the application data by run id.
 With the fork's build, the local configs also switch on its trace exporter
-(`mec_cast_trace`), and each collector keeps the records in `trace.rtr`
+(`mec_cast_trace`), and each collector keeps the records in `trace.rtr.zst`
 beside them ([ran/trace/format.md](../../ran/trace/format.md)):
 
 ```bash
-python3 ran/trace/records.py --dump runs/<run_id>/ran-du/trace.rtr | head
+python3 ran/trace/records.py --dump runs/<run_id>/ran-du/trace.rtr.zst | head
 ```
 
 Check the DU's join:

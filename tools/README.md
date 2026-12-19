@@ -66,7 +66,7 @@ stages and the frames.
 ## ran_mac_check.py — the DU's trace records against OCUDU's MAC pcap
 
 ```bash
-python3 tools/ran_mac_check.py runs/<run_id>/ran-du/trace.rtr du_mac.pcap
+python3 tools/ran_mac_check.py runs/<run_id>/ran-du/trace.rtr.zst du_mac.pcap
 ```
 
 Checks the fork's exporter against OCUDU's own MAC pcap of the same run
@@ -82,7 +82,7 @@ Standard library only. Tested in `ran/py/tests`.
 ## ran_sched_check.py — the DU's trace records against OCUDU's scheduler trace
 
 ```bash
-python3 tools/ran_sched_check.py runs/<run_id>/ran-du/trace.rtr schedlog.txt
+python3 tools/ran_sched_check.py runs/<run_id>/ran-du/trace.rtr.zst schedlog.txt
 ```
 
 Checks the fork's grants and HARQ-ACKs against OCUDU's own scheduler trace of

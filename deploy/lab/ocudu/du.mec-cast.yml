@@ -98,7 +98,7 @@ cell_cfg:
 
 # --- The mec-cast trace exporter (fork only; ran/trace/format.md) -----------
 # Per-packet records from inside the DU, as UDP datagrams to the collector on
-# this host: the du-/cu-collector keeps them in each run's trace.rtr. The DU
+# this host: the du-/cu-collector keeps them in each run's trace.rtr.zst. The DU
 # sends to 55610 and the CU to 55611, so both can share a host. Off here until
 # the exporter's cost is measured on the lab's real-time DU (on vs off, under
 # full uplink load); enabled: true switches it on.

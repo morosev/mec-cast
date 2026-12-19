@@ -58,8 +58,8 @@ cargo run --release -p trace-join -- serve
 ```
 
 **Offline**, from a run's files, after `collect-runs.sh` or on a single host.
-It reads `pkt-*/packets.csv`, `ran-du/trace.rtr` (deriving the PDU rows as
-the DU's collector does) and `ran-cu/trace.rtr`, prints each segment per
+It reads `pkt-*/packets.csv`, `ran-du/trace.rtr.zst` (deriving the PDU rows as
+the DU's collector does) and `ran-cu/trace.rtr.zst`, prints each segment per
 direction, and writes `runs/<run_id>/trace-join/`. `--out` writes elsewhere:
 on the infra host that folder is the live mode's.
 

@@ -121,3 +121,26 @@ def test_subpdus_skip_fixed_ces_and_read_16_bit_lengths():
     long_sdu = bytes(300)
     pdu = bytes([61, 0x10]) + bytes([0x40 | 5]) + struct.pack(">H", 300) + long_sdu + bytes([63])
     assert [(lc, len(b)) for lc, b in check_mod.subpdus(pdu, 1)] == [(5, 300)]
+
+
+def test_a_compressed_trace_file_reads_whole_and_cut_short(tmp_path):
+    import shutil
+    import subprocess
+
+    import pytest
+
+    if shutil.which("zstd") is None:
+        pytest.skip("no zstd command")
+    trace_file(tmp_path / "t.rtr", [sdu_record(T0, SDU[:16])], T0, T0 + MS)
+    plain = (tmp_path / "t.rtr").read_bytes()
+    # Two frames, as the collector writes a second at a time.
+    half = 4 + struct.unpack_from("<I", plain)[0]
+    zst = b""
+    for part in (plain[:half], plain[half:]):
+        zst += subprocess.run(["zstd", "-1", "-c"], input=part, capture_output=True).stdout
+    (tmp_path / "trace.rtr.zst").write_bytes(zst)
+    assert records.find_file(tmp_path).name == "trace.rtr.zst"
+    assert records.read_file(tmp_path / "trace.rtr.zst") == plain
+    # A crash inside the second frame: the first one's datagram stays.
+    (tmp_path / "trace.rtr.zst").write_bytes(zst[:-6])
+    assert records.read_file(tmp_path / "trace.rtr.zst") == plain[:half]

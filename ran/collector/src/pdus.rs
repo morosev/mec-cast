@@ -12,7 +12,7 @@
 //! them to the packet's fingerprint.
 //!
 //! The collector keeps the rows in `ran-du/pdus.csv`; `ran-collector pdus
-//! FILE` derives them again from a `trace.rtr`.
+//! FILE` derives them again from a `trace.rtr.zst`.
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
@@ -728,7 +728,7 @@ impl Reassembler {
     }
 }
 
-/// Every row of a DU trace file (`trace.rtr`), as the collector would have
+/// Every row of a DU trace file (`trace.rtr.zst`), as the collector would have
 /// written them live. Malformed datagrams are skipped and counted.
 pub fn from_file(data: &[u8]) -> (Vec<PduSummary>, u64) {
     let mut re = Reassembler::new();

@@ -167,8 +167,11 @@ fn a_run_keeps_its_datagrams_and_counts_what_was_lost() {
     assert_eq!(run.streams, 1, "stream 7 was seen before the run");
     assert_eq!(tap.build(), "ocudu e0db566aac mec-cast");
 
-    // The file holds the three good datagrams, framed, and nothing else.
-    let file = std::fs::read(dir.join(trace::FILE_NAME)).unwrap();
+    // The file holds the three good datagrams, framed, and nothing else;
+    // compressed.
+    let raw = std::fs::read(dir.join(trace::FILE_NAME)).unwrap();
+    assert!(raw.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]), "a zstd frame");
+    let file = trace::read_file(&dir.join(trace::FILE_NAME)).unwrap();
     let frames: Vec<&[u8]> = trace::frames(&file).collect();
     assert_eq!(frames.len(), 3);
     assert_eq!(frames[0], &kept[0][..]);
@@ -185,11 +188,60 @@ fn a_run_keeps_its_datagrams_and_counts_what_was_lost() {
     wait_for(&tap, 6);
     assert_eq!(
         std::fs::read(dir.join(trace::FILE_NAME)).unwrap().len(),
-        file.len()
+        raw.len()
     );
 
     stop.store(true, Ordering::SeqCst);
     tap.join();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_trace_file_reads_across_frames_runs_a_crash_and_the_plain_form() {
+    let dir = std::env::temp_dir().join(format!("trace-file-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(trace::FILE_NAME);
+    let d = |seq: u32| datagram(3, seq, &[record_hex("slot_clock")]);
+
+    // Two frames in one run, then a second run appended to the same file.
+    let mut f = trace::TraceFile::append(&path).unwrap();
+    f.push(&d(0)).unwrap();
+    f.flush().unwrap();
+    f.push(&d(1)).unwrap();
+    f.push(&d(2)).unwrap();
+    f.flush().unwrap();
+    drop(f);
+    let whole = std::fs::read(&path).unwrap();
+    let mut f = trace::TraceFile::append(&path).unwrap();
+    f.push(&d(3)).unwrap();
+    f.flush().unwrap();
+    drop(f);
+    let data = trace::read_file(&path).unwrap();
+    let frames: Vec<&[u8]> = trace::frames(&data).collect();
+    assert_eq!(frames.len(), 4);
+    assert_eq!(frames[3], &d(3)[..]);
+
+    // Cut inside the last zstd frame, as a crash would: the whole ones read.
+    let cut = whole.len() + (std::fs::read(&path).unwrap().len() - whole.len()) / 2;
+    std::fs::write(&path, &std::fs::read(&path).unwrap()[..cut]).unwrap();
+    let data = trace::read_file(&path).unwrap();
+    assert_eq!(trace::frames(&data).count(), 3);
+
+    // A run from before compression: plain, found by its old name.
+    std::fs::remove_file(&path).unwrap();
+    let plain: Vec<u8> = [d(0), d(1)]
+        .iter()
+        .flat_map(|x| {
+            (x.len() as u32)
+                .to_le_bytes()
+                .into_iter()
+                .chain(x.iter().copied())
+        })
+        .collect();
+    std::fs::write(dir.join(trace::PLAIN_FILE_NAME), &plain).unwrap();
+    let found = trace::find_file(&dir);
+    assert!(found.ends_with(trace::PLAIN_FILE_NAME));
+    assert_eq!(trace::read_file(&found).unwrap(), plain);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

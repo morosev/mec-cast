@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the DU's trace records against OCUDU's own scheduler trace.
 
-    python3 tools/ran_sched_check.py runs/<run_id>/ran-du/trace.rtr schedlog.txt
+    python3 tools/ran_sched_check.py runs/<run_id>/ran-du/trace.rtr.zst schedlog.txt
 
 OCUDU's schedtrace (`trace: schedtrace: enabled: true`, built with
 `ENABLE_SCHEDTRACE`) writes each slot's decisions to
@@ -127,7 +127,7 @@ def parse_schedlog(lines):
 def check(trace: Path, schedlog: Path) -> Counter:
     stats: Counter = Counter()
     tgrants, tacks = [], []
-    for frame in records.frames(trace.read_bytes()):
+    for frame in records.frames(records.read_file(trace)):
         try:
             _, recs = records.decode_datagram(frame)
         except records.Malformed:
@@ -209,7 +209,7 @@ def check(trace: Path, schedlog: Path) -> Counter:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("trace", type=Path, help="runs/<run_id>/ran-du/trace.rtr")
+    ap.add_argument("trace", type=Path, help="runs/<run_id>/ran-du/trace.rtr.zst")
     ap.add_argument("schedlog", type=Path, help="schedlog's text output")
     args = ap.parse_args(argv)
     s = check(args.trace, args.schedlog)

@@ -61,10 +61,13 @@ section:
     collector;
   - `DROPS` records count the records a full ring lost before the sender.
 - **Files.** A trace file is datagrams back to back, each prefixed by its
-  length as a little-endian `u32`. ran-collector writes its run's trace so,
-  uncompressed, to `runs/<run_id>/ran-du/trace.rtr` or `ran-cu/trace.rtr`
-  ([ran/collector](../collector/README.md#trace-records)); `records.py --dump
-  FILE` prints one.
+  length as a little-endian `u32`. ran-collector writes its run's trace so to
+  `runs/<run_id>/ran-du/trace.rtr.zst` or `ran-cu/trace.rtr.zst`, compressed
+  with zstd: each second's datagrams one zstd frame, the frames appended, so
+  the file is one zstd stream and a crash loses only the last second
+  ([ran/collector](../collector/README.md#trace-records)). Runs recorded
+  before that have a plain `trace.rtr`. `records.py --dump FILE` prints
+  either.
 - **Byte order.** Every integer is little-endian. Records are fixed layouts
   whose length is a multiple of 4, with every 8-byte field at an offset that
   is a multiple of 8.

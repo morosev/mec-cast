@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the DU's trace records against OCUDU's own MAC pcap.
 
-    python3 tools/ran_mac_check.py runs/<run_id>/ran-du/trace.rtr du_mac.pcap
+    python3 tools/ran_mac_check.py runs/<run_id>/ran-du/trace.rtr.zst du_mac.pcap
 
 The fork's exporter (ran/trace/format.md) and OCUDU's MAC pcap
 (`pcap: mac_enable: true`, either `mac_type`) see the same transport blocks.
@@ -175,7 +175,7 @@ def check(trace: Path, pcap: Path) -> dict[str, int]:
     sdus = []
     grants: dict[tuple, list[tuple[int, int]]] = defaultdict(list)
     sent: list[int] = []
-    for frame in records.frames(trace.read_bytes()):
+    for frame in records.frames(records.read_file(trace)):
         try:
             head, recs = records.decode_datagram(frame)
         except records.Malformed:
@@ -243,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("trace", type=Path, help="the DU's trace.rtr")
+    ap.add_argument("trace", type=Path, help="the DU's trace.rtr.zst")
     ap.add_argument("pcap", type=Path, help="OCUDU's MAC pcap (du_mac.pcap)")
     args = ap.parse_args(argv)
     s = check(args.trace, args.pcap)

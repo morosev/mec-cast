@@ -4,9 +4,11 @@
 //! records of `ran/trace/format.md` (v1) as UDP datagrams to this collector, on
 //! its own host. [`TraceTap`] receives them on a thread of its own, separate
 //! from the metrics loop, and while a run is recorded writes every datagram to
-//! `<run>/ran-<node>/trace.rtr`: datagrams back to back, each prefixed by its
-//! length as a little-endian u32, as format.md defines a trace file.
-//! `python3 ran/trace/records.py --dump` prints one.
+//! `<run>/ran-<node>/trace.rtr.zst`: datagrams back to back, each prefixed by
+//! its length as a little-endian u32, as format.md defines a trace file, and
+//! compressed with zstd one frame per second ([`TraceFile`]).
+//! `python3 ran/trace/records.py --dump` prints one; [`read_file`] reads one,
+//! compressed or not.
 //!
 //! Every datagram is decoded under format.md's rules before it is kept, and
 //! the tap counts what the stream says about itself: datagrams lost between
@@ -18,7 +20,7 @@
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Read, Write};
 use std::net::{SocketAddr, UdpSocket};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -410,7 +412,9 @@ pub struct TraceStats {
     pub exporter_dropped: u64,
     /// Exporter streams seen: more than one means the DU or CU restarted.
     pub streams: u64,
+    /// Bytes kept, as framed before compression.
     pub bytes_written: u64,
+    /// Datagrams queued and zstd frames that failed to reach the file.
     pub write_errors: u64,
     /// PDCP PDUs the DU's reassembly completed, and those it let go incomplete.
     pub pdus: u64,
@@ -455,7 +459,7 @@ struct Stream {
 
 #[derive(Default)]
 struct Shared {
-    file: Option<BufWriter<File>>,
+    file: Option<TraceFile>,
     total: TraceStats,
     /// `total` when the run being recorded started.
     run_base: TraceStats,
@@ -562,10 +566,7 @@ impl Shared {
         self.write_rows();
         self.total.exporter_dropped = self.exporter_dropped();
         if let Some(file) = self.file.as_mut() {
-            let ok = file
-                .write_all(&(data.len() as u32).to_le_bytes())
-                .and_then(|_| file.write_all(data));
-            match ok {
+            match file.push(data) {
                 Ok(()) => self.total.bytes_written += 4 + data.len() as u64,
                 // A full disk must not stop the run: the metrics still flow.
                 Err(_) => self.total.write_errors += 1,
@@ -584,7 +585,84 @@ pub struct TraceTap {
 }
 
 /// The trace file's name in a run's `ran-<node>/` folder.
-pub const FILE_NAME: &str = "trace.rtr";
+pub const FILE_NAME: &str = "trace.rtr.zst";
+/// Its name before it was compressed: runs recorded then still read.
+pub const PLAIN_FILE_NAME: &str = "trace.rtr";
+/// zstd's level: its fastest, a third of the size on this data.
+const ZSTD_LEVEL: i32 = 1;
+/// A frame is written at the latest when this much is waiting.
+const FRAME_MAX: usize = 8 << 20;
+const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
+
+/// A trace file being written: the datagrams of each second, framed as
+/// format.md says, become one zstd frame appended to the file. Concatenated
+/// frames are one valid zstd stream; a crash loses the second not yet written.
+pub struct TraceFile {
+    file: File,
+    pending: Vec<u8>,
+}
+
+impl TraceFile {
+    pub fn append(path: &Path) -> std::io::Result<TraceFile> {
+        let file = OpenOptions::new().create(true).append(true).open(path)?;
+        Ok(TraceFile {
+            file,
+            pending: Vec::with_capacity(1 << 20),
+        })
+    }
+
+    /// Queue one datagram; it reaches the file at the next [`flush`](Self::flush).
+    pub fn push(&mut self, datagram: &[u8]) -> std::io::Result<()> {
+        self.pending
+            .extend_from_slice(&(datagram.len() as u32).to_le_bytes());
+        self.pending.extend_from_slice(datagram);
+        if self.pending.len() >= FRAME_MAX {
+            self.flush()?;
+        }
+        Ok(())
+    }
+
+    /// Write what is queued as one zstd frame.
+    pub fn flush(&mut self) -> std::io::Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let frame = zstd::bulk::compress(&self.pending, ZSTD_LEVEL);
+        self.pending.clear();
+        self.file.write_all(&frame?)
+    }
+}
+
+/// A trace file's framed datagrams, whether it is zstd (by its magic) or
+/// plain. A compressed file cut short, by a crash, yields what was whole.
+pub fn read_file(path: &Path) -> std::io::Result<Vec<u8>> {
+    let raw = std::fs::read(path)?;
+    if !raw.starts_with(&ZSTD_MAGIC) {
+        return Ok(raw);
+    }
+    let mut out = Vec::new();
+    let mut dec = zstd::stream::read::Decoder::new(&raw[..])?;
+    if let Err(e) = dec.read_to_end(&mut out) {
+        if out.is_empty() {
+            return Err(e);
+        }
+        eprintln!(
+            "[ran-collector] {}: {e}; read what was whole",
+            path.display()
+        );
+    }
+    Ok(out)
+}
+
+/// The run folder's trace file: the compressed one, or one from before.
+pub fn find_file(node_dir: &Path) -> std::path::PathBuf {
+    let zst = node_dir.join(FILE_NAME);
+    if zst.exists() {
+        zst
+    } else {
+        node_dir.join(PLAIN_FILE_NAME)
+    }
+}
 /// The DU's PDU rows, beside it.
 pub const PDU_FILE_NAME: &str = "pdus.csv";
 
@@ -641,13 +719,10 @@ impl TraceTap {
         self.addr
     }
 
-    /// Start keeping datagrams in `<out_dir>/trace.rtr`, appending as the
-    /// other run files do. Stops a previous run's file first.
+    /// Start keeping datagrams in `<out_dir>/trace.rtr.zst`, appending as
+    /// the other run files do. Stops a previous run's file first.
     pub fn start(&self, out_dir: &Path, run_id: &str) -> std::io::Result<()> {
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(out_dir.join(FILE_NAME))?;
+        let file = TraceFile::append(&out_dir.join(FILE_NAME))?;
         let mut s = self.shared.lock().unwrap();
         if let Some(mut old) = s.file.take() {
             let _ = old.flush();
@@ -664,7 +739,7 @@ impl TraceTap {
             }
             s.pdu_file = Some(f);
         }
-        s.file = Some(BufWriter::with_capacity(1 << 20, file));
+        s.file = Some(file);
         s.run_base = s.total;
         if let Some(join) = s.join.as_mut() {
             join.set_run(run_id);
@@ -688,7 +763,9 @@ impl TraceTap {
             let _ = file.flush();
         }
         if let Some(mut file) = s.file.take() {
-            let _ = file.flush();
+            if file.flush().is_err() {
+                s.total.write_errors += 1;
+            }
         }
         s.total.minus(s.run_base)
     }
@@ -741,16 +818,23 @@ fn receive(socket: UdpSocket, shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>)
         if last_flush.elapsed() >= Duration::from_secs(1) {
             last_flush = Instant::now();
             let mut s = shared.lock().unwrap();
+            let s = &mut *s;
             if let Some(f) = s.file.as_mut() {
-                let _ = f.flush();
+                if f.flush().is_err() {
+                    s.total.write_errors += 1;
+                }
             }
             if let Some(f) = s.pdu_file.as_mut() {
                 let _ = f.flush();
             }
         }
     }
-    if let Some(f) = shared.lock().unwrap().file.as_mut() {
-        let _ = f.flush();
+    let mut s = shared.lock().unwrap();
+    let s = &mut *s;
+    if let Some(f) = s.file.as_mut() {
+        if f.flush().is_err() {
+            s.total.write_errors += 1;
+        }
     }
 }
 

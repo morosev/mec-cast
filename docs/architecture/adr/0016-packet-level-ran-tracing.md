@@ -36,8 +36,8 @@ file of one layer, and none of them names a packet across layers.
    (`ran/pkt-tap`) compute it at the UE, F1-U, N3 and N6. One value names a
    packet at every point.
 4. **Record locally, stream best effort.** Each source writes its complete
-   records to its own run folder: `ran-du/trace.rtr` and `pdus.csv`,
-   `ran-cu/trace.rtr`, `pkt-<site>/packets.csv`. Each also sends its rows to
+   records to its own run folder: `ran-du/trace.rtr.zst` and `pdus.csv`,
+   `ran-cu/trace.rtr.zst`, `pkt-<site>/packets.csv`. Each also sends its rows to
    `trace-join` on the infra host (UDP 55620), which may lose them; losses are
    counted, and the files can be joined again afterwards.
 5. **One joiner, two modes** (`ran/trace-join`). It joins taps and CU-UP on

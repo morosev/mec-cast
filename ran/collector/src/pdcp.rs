@@ -1,7 +1,7 @@
 //! The CU-UP's PDCP records as rows: what the CU's collector sends trace-join.
 //!
 //! One row per `PDCP_UL` or `PDCP_DL` record of `ran/trace/format.md`. The
-//! run keeps the records themselves in `ran-cu/trace.rtr`; this is their
+//! run keeps the records themselves in `ran-cu/trace.rtr.zst`; this is their
 //! form on the wire to trace-join (`mec_cast_telemetry::rows`, kind `pdcp`).
 
 use crate::trace::{field_offset, Record};

@@ -14,7 +14,7 @@
 //!   RAN_TRACE_ADDR      where the OCUDU fork's trace records arrive (UDP;
 //!                       default 127.0.0.1:55610 for the DU, 127.0.0.1:55611
 //!                       for the CU; `off` switches the trace tap off). Each
-//!                       run keeps them in <run>/ran-<node>/trace.rtr
+//!                       run keeps them in <run>/ran-<node>/trace.rtr.zst
 //!   TRACE_JOIN_ADDR     trace-join's host[:port] (port 55620): the DU's PDU
 //!                       rows, or the CU-UP's PDCP records, also go there,
 //!                       best effort, for the live join (optional)
@@ -51,10 +51,11 @@ fn main() -> std::io::Result<()> {
         let Some(path) = args.get(2) else {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "usage: ran-collector pdus <ran-du/trace.rtr>",
+                "usage: ran-collector pdus <ran-du/trace.rtr.zst>",
             ));
         };
-        let (rows, malformed) = ran_collector::pdus::from_file(&std::fs::read(path)?);
+        let data = ran_collector::trace::read_file(std::path::Path::new(path))?;
+        let (rows, malformed) = ran_collector::pdus::from_file(&data);
         use std::io::Write as _;
         let mut out = std::io::BufWriter::new(std::io::stdout().lock());
         writeln!(out, "{}", ran_collector::pdus::CSV_HEADER)?;

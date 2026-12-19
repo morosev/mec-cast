@@ -186,7 +186,7 @@ nothing.
 | `WF_JOIN_NO_ROWS` | trace-join gets no rows from a tap or collector that is recording: `TRACE_JOIN_ADDR` unset, or UDP 55620 blocked |
 | `WF_JOIN_LOSS` | Rows are lost on the way to trace-join (`rows_lost` rising) |
 | `WF_JOIN_LOW` | After 500 packets through the CU-UP, fewer than 90 % joined a tap or the DU's rows: offloads at a tap, the filter, or a PDCP SN length mismatch |
-| `WF_TRACE_LOSS` | A DU or CU collector is losing the fork's trace records during a run: the exporter's queues overflowed (`trace_exporter_dropped`), datagrams were lost on the way (`trace_lost`), some failed to decode (`trace_malformed`), or `trace.rtr` failed to write (`trace_write_errors`) |
+| `WF_TRACE_LOSS` | A DU or CU collector is losing the fork's trace records during a run: the exporter's queues overflowed (`trace_exporter_dropped`), datagrams were lost on the way (`trace_lost`), some failed to decode (`trace_malformed`), or `trace.rtr.zst` failed to write (`trace_write_errors`) |
 | `WF_XAPP_NO_E2` | The E2 xApp is up but the RIC has no E2 node connected |
 | `WF_KPM_SILENT` | The xApp is subscribed but no KPM indications arrive |
 | `WF_RAN_SOURCES_DISAGREE` | The JSON tap and the xApp's KPM disagree on UE throughput by more than 25 % — a real disagreement or a wrong KPM unit ([ran/schema](../../ran/schema/metrics.md)) |

@@ -17,7 +17,9 @@ Standard library only; Python 3.8 or newer.
 from __future__ import annotations
 
 import json
+import shutil
 import struct
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -372,6 +374,57 @@ def frames(data: bytes) -> Iterator[bytes]:
         at += 4 + n
 
 
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+
+
+def read_file(path: Path) -> bytes:
+    """A trace file's framed datagrams: `trace.rtr.zst` (zstd, as the
+    collector writes it) or a plain `trace.rtr` from before.
+
+    zstd is not in the standard library before Python 3.14; older ones run
+    the `zstd` command. A compressed file cut short, by a crash, yields its
+    whole datagrams.
+    """
+    raw = Path(path).read_bytes()
+    if not raw.startswith(ZSTD_MAGIC):
+        return raw
+    try:
+        from compression import zstd  # type: ignore[import-not-found]
+
+        try:
+            return zstd.decompress(raw)
+        except zstd.ZstdError:
+            pass  # cut short: the command below keeps what was whole
+    except ImportError:
+        pass
+    if shutil.which("zstd") is None:
+        raise RuntimeError(
+            f"{path} is zstd: install the zstd command, or use Python 3.14"
+        )
+    run = subprocess.run(["zstd", "-dc", str(path)], capture_output=True, check=False)
+    out = run.stdout
+    if run.returncode != 0:
+        print(
+            f"{path}: {run.stderr.decode(errors='replace').strip()}; "
+            "reading what was whole",
+            file=sys.stderr,
+        )
+        at = 0
+        while at + 4 <= len(out):
+            (n,) = struct.unpack_from("<I", out, at)
+            if at + 4 + n > len(out):
+                break
+            at += 4 + n
+        out = out[:at]
+    return out
+
+
+def find_file(node_dir: Path) -> Path:
+    """A run folder's trace file: `trace.rtr.zst`, or `trace.rtr` from before."""
+    zst = Path(node_dir) / "trace.rtr.zst"
+    return zst if zst.exists() else Path(node_dir) / "trace.rtr"
+
+
 # --- vectors ---------------------------------------------------------------
 
 T0 = 1_797_673_000_123_456_789
@@ -710,7 +763,7 @@ def check(path: Path) -> bool:
 
 
 def dump(path: Path) -> None:
-    for frame in frames(path.read_bytes()):
+    for frame in frames(read_file(path)):
         head, recs = decode_datagram(frame)
         print(json.dumps(head))
         for r in recs:

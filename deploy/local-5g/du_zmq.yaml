@@ -91,7 +91,7 @@ remote_control:
 
 # --- The mec-cast trace exporter (fork only; ran/trace/format.md) -----------
 # Per-packet records from inside the DU, as UDP datagrams to the collector on
-# this host: the du-/cu-collector keeps them in each run's trace.rtr. The DU
+# this host: the du-/cu-collector keeps them in each run's trace.rtr.zst. The DU
 # sends to 55610 and the CU to 55611, so both can share a host.
 mec_cast_trace:
   enabled: true

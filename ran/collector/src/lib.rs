@@ -125,7 +125,7 @@ pub struct CollectorConfig {
     pub flush_interval: Duration,
     pub max_batch: usize,
     /// The OCUDU fork's trace records (`RAN_TRACE_ADDR`): each run keeps them
-    /// in `trace.rtr`. `None` when switched off.
+    /// in `trace.rtr.zst`. `None` when switched off.
     pub trace: Option<trace::TraceTap>,
 }
 
@@ -400,7 +400,7 @@ pub struct RunSession {
     last_throughput: Option<(f64, f64)>,
     /// OCUDU's DU UE index -> (cell, RNTI), so its RLC rows name the RNTI.
     ue_index: normalise::UeIndex,
-    /// The trace tap, recording into this run's `trace.rtr` until `stop`.
+    /// The trace tap, recording into this run's `trace.rtr.zst` until `stop`.
     trace: Option<trace::TraceTap>,
     report: RunReport,
 }

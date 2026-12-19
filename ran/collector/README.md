@@ -85,9 +85,11 @@ MAC SDUs, PDCP SDUs with their fingerprints, bearers — as UDP datagrams to its
 host's collector. A second thread receives them, apart from the metrics loop:
 
 - **Kept per run:** while a run is recorded, every datagram goes to
-  `<run>/ran-du/trace.rtr` (or `ran-cu/`), framed as format.md defines and
-  uncompressed (about 130 kB/s from the DU at the local testbed's load).
-  `python3 ran/trace/records.py --dump FILE` prints one.
+  `<run>/ran-du/trace.rtr.zst` (or `ran-cu/`), framed as format.md defines
+  and compressed with zstd, level 1, one frame per second. At the local
+  testbed's load the DU sends about 110 kB/s, kept in about 40 kB/s; a crash
+  loses the last second. `python3 ran/trace/records.py --dump FILE` prints
+  one (with the `zstd` command before Python 3.14).
 - **Checked first:** each datagram is decoded under format.md's rules
   (`src/trace.rs`, held to `ran/trace/record_vectors.json` by
   `tests/trace_vectors.rs`); a malformed one is counted and not kept.
@@ -99,14 +101,15 @@ host's collector. A second thread receives them, apart from the metrics loop:
   exporter's build. A rise during a run raises `WF_TRACE_LOSS`.
 
 With no exporter sending, the tap stays idle and the run has an empty
-`trace.rtr`.
+`trace.rtr.zst`. Runs recorded before compression have a plain `trace.rtr`;
+every reader takes either.
 
 **The DU's PDUs** (`src/pdus.rs`). The DU's collector also rebuilds each PDCP
 PDU from the trace and writes one row per PDU to `<run>/ran-du/pdus.csv`. The
 same rows come from a recorded trace with:
 
 ```bash
-ran-collector pdus runs/<run_id>/ran-du/trace.rtr > pdus.csv
+ran-collector pdus runs/<run_id>/ran-du/trace.rtr.zst > pdus.csv
 ```
 
 How a row is built:

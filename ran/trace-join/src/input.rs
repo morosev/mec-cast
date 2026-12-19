@@ -1,5 +1,5 @@
 //! A run folder's rows, read back: the taps' `packets.csv`, and the DU's and
-//! CU-UP's `trace.rtr` (the DU's PDU rows derived as its collector derives them).
+//! CU-UP's `trace.rtr.zst` (the DU's PDU rows derived as its collector derives them).
 
 use std::collections::HashMap;
 use std::io;
@@ -113,7 +113,7 @@ pub fn taps(run_dir: &Path) -> io::Result<Vec<(String, Vec<TapRow>)>> {
     Ok(out)
 }
 
-/// The CU-UP's PDCP records in a `trace.rtr`.
+/// The CU-UP's PDCP records in a `trace.rtr.zst`.
 pub fn pdcp(data: &[u8]) -> Vec<PdcpRow> {
     let mut out = Vec::new();
     for frame in trace::frames(data) {
@@ -130,7 +130,7 @@ pub fn pdcp(data: &[u8]) -> Vec<PdcpRow> {
     out
 }
 
-/// The DU's PDU rows of a `trace.rtr`.
+/// The DU's PDU rows of a `trace.rtr.zst`.
 pub fn du(data: &[u8]) -> Vec<PduSummary> {
     ran_collector::pdus::from_file(data).0
 }
