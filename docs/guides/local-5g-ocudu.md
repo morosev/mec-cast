@@ -631,6 +631,24 @@ cargo run --release -p trace-join -- runs/<run_id> --out /tmp/join
 [ran/trace-join](../../ran/trace-join/README.md) names the stages and the
 logging entries.
 
+Downlink carries only DDS's own traffic unless the return path is on.
+`RENDER=1` turns it on: the edge sends each processed cloud back, and a
+renderer in the UE container takes it (`RENDER_SINK`, default `null`):
+
+```bash
+make up-local-5g MIDDLEWARE=dds RAN=1 TRACE=1 RENDER=1
+```
+
+A 20 s run so (5000 points at 5 Hz) followed 99 downlink frames of about 31
+packets each, every packet from N6 to the UE tap. Per packet, downlink p50:
+
+| Segment | p50 |
+|---|---|
+| N6 to N3: the UPF | 0.18 ms |
+| N3 to F1-U: the CU-UP | 0.09 ms |
+| F1-U to the first PDSCH: the DU's downlink queue and scheduler | 6.3 ms |
+| First PDSCH to the UE tap: ZMQ and srsUE | 7.9 ms |
+
 ### 2.8 Tear down
 
 ```bash

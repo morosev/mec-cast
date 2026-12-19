@@ -361,9 +361,10 @@ up-ran-admin: build-ros2 ## Simulated RAN + DU collector, driven by the control 
 # Through make, not a bare `compose up --build`: the build args need
 # VCS_REF/VERSION exported, or the rebuild stamps every node `unknown` and
 # WF_VERSION_SKEW goes quiet. RAN=1 adds the RAN metrics taps (du-collector, cu-collector);
-# TRACE=1 the packet taps (pkt-ue, pkt-ran, pkt-core: ran/pkt-tap).
+# TRACE=1 the packet taps (pkt-ue, pkt-ran, pkt-core: ran/pkt-tap); RENDER=1
+# the return path, a renderer in the UE container (RENDER_SINK, default null).
 up-local-5g: build-ros2 ## Pipeline over a local OCUDU + srsUE + Open5GS link (Ubuntu)
-	$(COMPOSE_5G) --profile $(MIDDLEWARE) $(if $(RAN),--profile ran) $(if $(TRACE),--profile trace) up -d --build
+	$(if $(RENDER),RENDER_INSTANCES=$(RENDER) PUBLISH_RESULT=1) $(COMPOSE_5G) --profile $(MIDDLEWARE) $(if $(RAN),--profile ran) $(if $(TRACE),--profile trace) up -d --build
 	@echo "admin page: http://localhost:8099/admin   (the UE appears once it is attached)"
 	@echo "  next: make attach-local-5g   (starts the CU, the DU and srsUE, then routes the UE)"
 
