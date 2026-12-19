@@ -54,7 +54,9 @@ file of one layer, and none of them names a packet across layers.
 - **pcaps and logs alone** are files of one layer each, written on the hot
   path, with no field that joins them. MAC pcap stamps cannot hold a 30 kHz
   slot number; there is no PDCP pcap. The scheduler trace sees the scheduler
-  only. Cross-checking against them stays possible and planned.
+  only. They remain the check on the exporter: `tools/ran_mac_check.py`
+  matches its MAC SDUs and grants to the MAC pcap; the scheduler trace's
+  check is still to come.
 - **The exporter in the fork** costs one atomic load per hook when off, and
   a try-push when on; no hook allocates, locks or blocks. The fork delta is
   one library and a handful of call sites, rebased per OCUDU release.

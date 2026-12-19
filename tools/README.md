@@ -63,6 +63,22 @@ library only. Tested in `ran/py/tests`.
 [ran/trace-join](../ran/trace-join/README.md) adds the DU's and CU-UP's own
 stages and the frames.
 
+## ran_mac_check.py — the DU's trace records against OCUDU's MAC pcap
+
+```bash
+python3 tools/ran_mac_check.py runs/<run_id>/ran-du/trace.rtr du_mac.pcap
+```
+
+Checks the fork's exporter against OCUDU's own MAC pcap of the same run
+(`pcap: mac_enable: true` in the DU config, `/tmp/du_mac.pcap` by default).
+Each `MAC_SDU` record must be a sub-PDU of the pcap's transport block with the
+same direction, RNTI, HARQ id, SFN and subframe, with the same LCID, length
+and first bytes. Each TB the pcap holds while the trace recorded must have a
+grant of its key whose TBS is its length. Exits 1 on any miss. On a local DDS
+run, 21 062 of 21 062 MAC SDUs and 17 085 of 17 085 TBs matched. The first
+run found one SDU whose bytes began a byte late, a fork bug since fixed.
+Standard library only. Tested in `ran/py/tests`.
+
 ## lidar_dataset.py — a recorded lidar dataset into the replay format
 
 ```bash
