@@ -306,3 +306,17 @@ fn the_cus_pdcp_records_go_to_trace_join_during_a_run() {
     tap.join();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_join_address_that_does_not_resolve_costs_the_live_rows_not_the_trace() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let tap = TraceTap::spawn(
+        "127.0.0.1:0",
+        true,
+        Some(("no-such-host.invalid", "du-test")),
+        Arc::clone(&stop),
+    )
+    .expect("the tap starts without trace-join");
+    assert!(!tap.joins());
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+}

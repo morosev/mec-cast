@@ -178,6 +178,16 @@ fn a_frame_takes_its_later_fragments_and_adds_them_up() {
 }
 
 #[test]
+fn windows_polled_before_any_journey_let_nothing_go() {
+    // The live join polls a run as soon as its first row comes, before a
+    // journey has been released.
+    let mut w = Windows::new(1_000_000_000, 3_000_000_000);
+    let mut out = Vec::new();
+    w.poll(&mut out);
+    assert!(out.is_empty());
+}
+
+#[test]
 fn windows_give_each_segments_percentiles() {
     let mut w = Windows::new(1000 * MS, 0);
     for i in 0..10 {

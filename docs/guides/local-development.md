@@ -458,6 +458,13 @@ with a seeded random walk; `SIM_PERIOD_MS` sets the report period.
 `pytest tests/e2e/test_ran_local.py -v` runs all three source settings end to
 end and needs no ROS image. See [ran/collector](../../ran/collector/README.md).
 
+`make up-ran TRACE=1` adds the packet-level trace
+([ADR-0016](../architecture/adr/0016-packet-level-ran-tracing.md)), simulated.
+`trace-sim` stands in for the fork's exporter and the packet taps; the CU's
+collector and `trace-join` run for real. Per-frame path delays land in
+`runs/$RUN_ID/trace-join/` and in the logging service under
+`service=mec-cast-ran-trace`. `pytest tests/e2e/test_ran_trace.py -v` asserts it.
+
 The same overlay runs the **E2 xApp** against ran-sim's E2 feed (`E2_ADAPTER=sim`).
 It writes `runs/$RUN_ID/ran-kpm/` — KPM rows in the same schema as the JSON
 tap, plus `control.csv`. Under the admin, a run can carry a RAN policy, and

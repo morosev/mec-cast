@@ -162,9 +162,12 @@ impl MetricsSource for UdpSource {
     fn next(&mut self) -> std::io::Result<Option<Vec<u8>>> {
         match self.socket.recv_from(&mut self.buf) {
             Ok((len, _peer)) => Ok(Some(self.buf[..len].to_vec())),
+            // A receive with a timeout is not restarted after a signal: on
+            // SIGTERM it ends with EINTR, and the loop must see its stop flag.
             Err(e)
                 if e.kind() == std::io::ErrorKind::WouldBlock
-                    || e.kind() == std::io::ErrorKind::TimedOut =>
+                    || e.kind() == std::io::ErrorKind::TimedOut
+                    || e.kind() == std::io::ErrorKind::Interrupted =>
             {
                 Ok(None)
             }

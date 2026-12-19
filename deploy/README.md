@@ -21,6 +21,7 @@ compose/         Local topology
   logging.yml      logging service + postgres
   render.yml       edge return path + the UE renderer (ADR-0009)
   ran.yml          ran-sim + du-collector + xapp: both RAN sources without a radio
+  ran-trace.yml    on ran.yml: trace-sim + cu-collector + trace-join, the packet-level trace without a radio (`make up-ran TRACE=1`)
   local-5g.yml     middleware centre + edge on the N6 side, lidar client behind srsUE (local 5G); --profile ran adds du- and cu-collector, --profile trace the packet taps
 local-5g/        The local 5G testbed's OCUDU configs: du_zmq.yaml (odu, ZMQ radio) and cu_zmq.yaml (ocu)
 lab/             Per-role compose files for the real testbed

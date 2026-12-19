@@ -122,7 +122,7 @@ fn main() -> std::io::Result<()> {
             join_addr.as_deref().map(|a| (a, source.as_str())),
             Arc::clone(&stop),
         )?;
-        if let Some(a) = &join_addr {
+        if let (Some(a), true) = (&join_addr, tap.joins()) {
             eprintln!("[ran-collector] trace rows also to trace-join at {a}");
         }
         eprintln!("[ran-collector] trace records on udp {}", tap.local_addr());

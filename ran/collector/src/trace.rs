@@ -693,17 +693,22 @@ impl TraceTap {
         join: Option<(&str, &str)>,
         stop: Arc<AtomicBool>,
     ) -> std::io::Result<TraceTap> {
-        let join = match join {
-            Some((to, source)) => {
-                let (kind, header) = if pdus {
-                    ("pdu", crate::pdus::CSV_HEADER)
-                } else {
-                    ("pdcp", crate::pdcp::CSV_HEADER)
-                };
-                Some(RowSender::new(to, kind, source, header)?)
-            }
-            None => None,
-        };
+        // A join address that does not resolve costs the live join, not the
+        // run: the trace file is the record (pkt-tap does the same).
+        let join = join.and_then(|(to, source)| {
+            let (kind, header) = if pdus {
+                ("pdu", crate::pdus::CSV_HEADER)
+            } else {
+                ("pdcp", crate::pdcp::CSV_HEADER)
+            };
+            RowSender::new(to, kind, source, header)
+                .map_err(|e| {
+                    eprintln!(
+                        "[ran-collector] TRACE_JOIN_ADDR {to}: {e}; trace rows go to the file only"
+                    );
+                })
+                .ok()
+        });
         let socket = UdpSocket::bind(addr)?;
         socket.set_read_timeout(Some(Duration::from_millis(200)))?;
         set_receive_buffer(&socket, 4 << 20);
@@ -729,6 +734,14 @@ impl TraceTap {
     /// The bound address: where the exporter must send.
     pub fn local_addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    /// Whether its rows also go to trace-join.
+    pub fn joins(&self) -> bool {
+        self.shared
+            .lock()
+            .map(|s| s.join.is_some())
+            .unwrap_or(false)
     }
 
     /// Start keeping datagrams in `<out_dir>/trace.rtr.zst`, appending as

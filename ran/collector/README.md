@@ -252,6 +252,17 @@ pytest tests/e2e/test_ran_local.py -v   # udp, ws and auto, end to end
 `SIM_MODE=model` makes the per-UE figures take a seeded random walk instead of
 cycling the fixture.
 
+**The trace, the same way.** `ran/sim/trace_sim.py` (trace-sim) plays the
+fork's exporter on the DU and the CU-UP, and the UE and core packet taps, for
+one UE sending DDS frames uplink. Every Nth TB (`SIM_HARQ_FAIL`, 7) fails once.
+The DU and CU collectors and [trace-join](../trace-join/README.md) then run as
+on a radio:
+
+```bash
+make up-ran TRACE=1                    # adds trace-sim, cu-collector, trace-join
+pytest tests/e2e/test_ran_trace.py -v  # the joins, frames, windows and logging entries
+```
+
 ## Scope
 
 **Observe only.** No E2, no RIC, no control. This collector is the deep,

@@ -1,0 +1,75 @@
+# The packet-level RAN trace, simulated: trace-sim, the CU collector and
+# trace-join, on top of ran.yml.
+#
+#   make up-ran TRACE=1
+#
+# trace-sim (ran/sim/trace_sim.py) stands in for the fork's exporter on the
+# DU and the CU-UP, and for the UE and core packet taps: one UE sending DDS
+# point-cloud frames uplink. The real collectors decode and reassemble its
+# records, and the real trace-join joins them and posts per-frame path delays
+# (service mec-cast-ran-trace) to the logging service, as on a radio. The
+# fingerprints are random: no IP packet is sent. ADR-0016; the lima VM runs
+# the same pipeline on a real RAN (deploy/compose/local-5g.yml).
+#
+# Knobs: SIM_FPS (10), SIM_PACKETS (5 per frame), SIM_HARQ_FAIL (every 7th
+#        TB fails once; 0 off)
+services:
+  trace-sim:
+    image: mec-cast-ran-sim
+    command: ["python", "-u", "sim/trace_sim.py"]
+    environment:
+      RUN_ID: ${RUN_ID:-dev-run}
+      SIM_DU_TRACE: du-collector:55610
+      SIM_CU_TRACE: cu-collector:55611
+      SIM_JOIN: trace-join:55620
+      SIM_FPS: ${SIM_FPS:-10}
+      SIM_PACKETS: ${SIM_PACKETS:-5}
+      SIM_HARQ_FAIL: ${SIM_HARQ_FAIL:-7}
+    depends_on:
+      - ran-sim
+      - du-collector
+      - cu-collector
+      - trace-join
+
+  # The collectors resolve trace-join's name once, at start: it comes up first.
+  du-collector:
+    environment:
+      RAN_TRACE_ADDR: 0.0.0.0:55610
+      TRACE_JOIN_ADDR: trace-join
+    depends_on:
+      - trace-join
+
+  # The CU's collector: trace only. ran-sim reports DU metrics, so its
+  # metrics source stays silent, on a UDP port nothing sends to.
+  cu-collector:
+    image: mec-cast-ran
+    hostname: ran-local
+    environment:
+      RUN_ID: ${RUN_ID:-dev-run}
+      ADMIN_URL: ${ADMIN_URL:-}
+      RUNS_DIR: /runs
+      LOGGING_URL: http://logging:8000
+      RAN_LOGGING: ${RAN_LOGGING:-1}
+      ZONE: ${ZONE:-}
+      RAN_NODE: cu
+      RAN_METRICS_SOURCE: udp
+      RAN_METRICS_ADDR: 0.0.0.0:55556
+      RAN_TRACE_ADDR: 0.0.0.0:55611
+      TRACE_JOIN_ADDR: trace-join
+      PTP_DEVICE: ""
+    volumes:
+      - ../../runs:/runs
+    depends_on:
+      - trace-join
+
+  trace-join:
+    image: mec-cast-ran
+    entrypoint: ["/usr/local/bin/trace-join", "serve"]
+    hostname: infra-local
+    environment:
+      RUNS_DIR: /runs
+      LOGGING_URL: http://logging:8000
+      TRACE_UE_SITE: ue
+      ADMIN_URL: ${ADMIN_URL:-}
+    volumes:
+      - ../../runs:/runs

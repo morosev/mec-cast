@@ -804,7 +804,11 @@ impl Windows {
 
     /// The windows that ended more than the settling time ago.
     pub fn poll(&mut self, out: &mut Vec<WindowRow>) {
-        let cut = self.now - self.settle_ns - self.width_ns;
+        // Before the first journey `now` is i64::MIN: nothing to let go.
+        let cut = self
+            .now
+            .saturating_sub(self.settle_ns)
+            .saturating_sub(self.width_ns);
         self.release(|w| w < cut, out);
     }
 

@@ -31,6 +31,7 @@ services:
         RUN pip install --no-cache-dir "websockets>=12"
         WORKDIR /app
         COPY sim ./sim
+        COPY trace ./trace
         COPY collector/testdata ./collector/testdata
         CMD ["python", "-u", "sim/ran_sim.py"]
     environment:

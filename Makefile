@@ -69,8 +69,10 @@ COMPOSE_RENDER := $(COMPOSE) -f deploy/compose/render.yml
 COMPOSE_RENDER_ADMIN := $(COMPOSE_ADMIN) -f deploy/compose/render.yml
 # The RAN side, simulated: ran-sim plus the real DU collector. An overlay for the
 # same reason again, and the way to exercise the collector without a lab.
-COMPOSE_RAN := $(COMPOSE) -f deploy/compose/ran.yml
-COMPOSE_RAN_ADMIN := $(COMPOSE_ADMIN) -f deploy/compose/ran.yml
+# TRACE=1 adds the packet-level trace, simulated (ran-trace.yml): trace-sim,
+# the CU collector and trace-join.
+COMPOSE_RAN := $(COMPOSE) -f deploy/compose/ran.yml $(if $(TRACE),-f deploy/compose/ran-trace.yml)
+COMPOSE_RAN_ADMIN := $(COMPOSE_ADMIN) -f deploy/compose/ran.yml $(if $(TRACE),-f deploy/compose/ran-trace.yml)
 # One Ubuntu host over a software 5G link (docs/guides/local-5g-ocudu.md). Its
 # own project name, so it never collides with the netem stack's containers.
 COMPOSE_5G := docker compose -p mec5g -f deploy/compose/logging.yml \
