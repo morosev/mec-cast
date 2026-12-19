@@ -24,6 +24,32 @@ python3 ran/trace/records.py      # the vectors, and this file's layout tables, 
 The fork only encodes. A change to the format is made here first, with new
 vectors, and then in the fork and the collector.
 
+## The exporter
+
+The OCUDU fork's `lib/mec_cast_trace` (see [third_party/README.md](../../third_party/README.md#ocudu))
+encodes these records. `odu` and `ocu` both read a `mec_cast_trace` config
+section:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | Send records. Off, each hook costs one atomic load |
+| `addr`, `port` | `127.0.0.1`, `55610` | Where the datagrams go. mec-cast's configs give the DU 55610 and the CU 55611, so both can share a host |
+| `flush_period_ms` | 5 | How often the sender drains the queues |
+| `queue_size` | 16384 | Records each of the four queues holds before it drops |
+| `max_datagram` | 8192 | Largest datagram, in bytes |
+| `sched`, `mac`, `pdcp`, `bearer` | `true` | The layers: the slot clock, grants and scheduler events; `MAC_SDU`; the PDCP records; the bearer records |
+
+- **Queues.** Four bounded lock-free queues (`DROPS`' `ring`): 0 the slot
+  clock, grants and scheduler events; 1 `MAC_SDU`; 2 the PDCP records; 3 the
+  bearer records. A hook encodes its record in place and try-pushes it; a full
+  queue drops it and counts it. No hook allocates, locks or blocks.
+- **The sender** is one thread, outside OCUDU's executors. Each second it adds
+  a `STREAM` record, a `DROPS` record per queue, and the latest bearer records
+  again, with their original `t_ns`, so that a collector started later still
+  learns the bearers (at most 64).
+- **Checked** by the fork's `third_party/ocudu/tests/unittests/mec_cast_trace/` and live in the
+  VM: research note §12.
+
 ## Transport
 
 - **Datagrams.** One sender thread per process (`odu`, `ocu`) drains the
@@ -68,7 +94,7 @@ vectors, and then in the fork and the collector.
 
 | Bit | Name | Set when |
 |---|---|---|
-| `0x01` | `RBG` | A grant's resource blocks are an RBG bitmap, not one interval: `prb_start` and `prb_len` give its span |
+| `0x01` | `RBG` | A grant's resource blocks are an RBG bitmap, not one interval: `prb_start` and `prb_len` give its span, in RBGs |
 | `0x02` | `OLLA` | A grant's `olla_cdb` holds the link adaptation offset |
 | `0x04` | `SINR` | A CRC's `sinr_cdb` holds the PUSCH SINR |
 | `0x08` | `FP` | A PDCP record's `fp` holds the SDU's fingerprint |
@@ -85,7 +111,8 @@ vectors, and then in the fork and the collector.
 
 - **Slots** are 4 bytes: `sfn` (u16, 0–1023), `slot` (u8, the slot's index in
   its frame) and `mu` (u8, the numerology: 0 for 15 kHz, 1 for 30 kHz). SFNs
-  wrap every 10.24 s; `t_ns` tells two laps apart.
+  wrap every 10.24 s; `t_ns` tells two laps apart. `sfn` 0xFFFF means the
+  record has no slot.
 - **Decibels** are hundredths, in an `i16`: `sinr_cdb` −37 is −0.37 dB.
 - **Enumerations** are OCUDU's own, so the encoder writes them as they are:
   - `mcs_table`: 0 qam64, 1 qam256, 2 qam64LowSe, 3 qam1024 (`pdsch_mcs_table`,
@@ -102,7 +129,7 @@ vectors, and then in the fork and the collector.
 | Type | Name | From | Hook | One per |
 |---|---|---|---|---|
 | 1 | `STREAM` | both | the sender | second, and the first datagram |
-| 2 | `SLOT_CLOCK` | DU | the sender, from the MAC's subframe time mapper | cell, every 10 ms |
+| 2 | `SLOT_CLOCK` | DU | the MAC's slot indication | cell, every 10 ms (slot 0 of each frame) |
 | 3 | `DL_GRANT` | DU | the scheduler's slot result | PDSCH of a UE |
 | 4 | `UL_GRANT` | DU | the scheduler's slot result | PUSCH of a UE |
 | 5 | `DL_GRANT_LC` | DU | the scheduler's slot result | logical channel in a PDSCH's TB |
@@ -114,7 +141,7 @@ vectors, and then in the fork and the collector.
 | 11 | `MAC_SDU` | DU | the MAC UL demux, the DL TB assembly | RLC PDU in a TB |
 | 12 | `DU_BEARER` | DU | DRB setup | DRB set up or changed |
 | 13 | `PDCP_UL` | CU-UP | PDCP RX, at delivery | SDU delivered |
-| 14 | `PDCP_DL` | CU-UP | PDCP TX, to F1-U | PDU sent or SDU discarded |
+| 14 | `PDCP_DL` | CU-UP | PDCP TX, to F1-U; the discard timer | PDU sent; SDU discarded |
 | 15 | `CU_BEARER` | CU-UP | PDU session and DRB setup | DRB set up or changed |
 | 16 | `DROPS` | both | the sender | ring, every second |
 
@@ -124,14 +151,16 @@ The hooks' places in the code, and the threads they run on, are in
 ### `STREAM`
 
 Says which build is sending. `source` and `version` repeat the datagram
-header's. `nof_cells` is the DU's cell count (0 from the CU-UP), `pid` the
-process id, and `build` the version string: OCUDU's version and the fork's
-commit, NUL-padded.
+header's. `nof_cells` is the DU's cell count, 0 when not known (the CU-UP, and
+the v1 exporter), `pid` the process id, and `build` the version string:
+OCUDU's version and build hash, NUL-padded or cut at 32 bytes.
 
 ### `SLOT_CLOCK`
 
-One slot's start on the host clock: `t_ns` is the time the MAC's subframe time
-mapper gives for that slot, not the time the record was made. `hfn` is the
+One slot's start on the host clock: `t_ns` is the time the MAC's slot
+indication gives for that slot (`mac_cell_timing_context`, the time the
+subframe time mapper keeps), not the time the record was made. It is sent for
+slot 0 of each frame. `hfn` is the
 hyper frame number. A slot time is the lower PHY's processing time plus its
 advance, not the radio's sample time (research note §6). A DU-side analysis
 turns any record's slot into host time from the nearest `SLOT_CLOCK` of its
@@ -166,7 +195,7 @@ are its `DL_GRANT`'s.
 ### `CRC`
 
 A PUSCH's decoding outcome. The slot is the PUSCH's. `ok` is 1 for a good
-CRC, 0 for a bad one. `sinr_cdb` is valid with the `SINR` flag. `t_ns` is
+CRC, 0 for a bad one, and 2 when no PUSCH was detected (DTX). `sinr_cdb` is valid with the `SINR` flag. `t_ns` is
 when the scheduler took the indication.
 
 ### `HARQ_ACK`
@@ -182,7 +211,8 @@ A scheduling request; the slot is its PUCCH's.
 
 One logical channel group's buffer size from a BSR. `kind` is the BSR's
 format, and `bytes` the buffer size in bytes, as the scheduler converts the
-reported index. The slot is the PUSCH's that carried it.
+reported index. OCUDU's BSR indication carries no slot, so the record's `sfn`
+is 0xFFFF: `t_ns`, when the scheduler took it, places it.
 
 ### `PHR`
 
@@ -209,7 +239,9 @@ HARQ retransmission resends the stored TB and makes no new `MAC_SDU`.
 
 ### `DU_BEARER`
 
-A DRB as the DU set it up: its `drb` id and `lcid`, `rlc_mode` and
+A DRB as the DU set it up, keyed by the header's `ue`. `rnti` is 0: the DU
+manager creates the DRB without it, and the grants map `ue` to the RNTI. The
+record has its `drb` id and `lcid`, `rlc_mode` and
 `rlc_sn_bits`, and its F1-U tunnels: `f1u_ul_teid` the CU-UP's (where the DU
 sends uplink), `f1u_dl_teid` the DU's own. These TEIDs are the ones on F1-U,
 where the packet taps see them.
@@ -235,10 +267,10 @@ A downlink SDU through the CU-UP's PDCP.
 
 | Field | Meaning |
 |---|---|
-| `t_ns` | When its PDU went to F1-U; with `discarded` 1, when the discard timer dropped it |
+| `t_ns` | When its PDU went to F1-U; with `discarded` 1, when the discard timer removed it |
 | `t_rx_ns` | When the SDU arrived from N3 |
 | `drb`, `sn_bits`, `count` | As for `PDCP_UL`: the COUNT it was given |
-| `discarded` | 1 if the SDU was discarded and never sent |
+| `discarded` | 0: the PDU was sent. 1: the discard timer removed the SDU from the TX window. A COUNT may have both, the sent record first, when the PDU went out but was not delivered in time |
 | `sdu_len`, `fp` | As for `PDCP_UL` |
 
 ### `CU_BEARER`

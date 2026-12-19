@@ -5,7 +5,7 @@ vantage point the packet crosses:
 - the UE host, the DU (F1-U), the CU-UP and the core (N3), and the edge (N6),
   by `ran/pkt-tap`;
 - inside the CU-UP, by its PDCP layer, into its `PDCP_UL` and `PDCP_DL`
-  trace records ([format.md](format.md); the exporter is planned);
+  trace records ([format.md](format.md));
 - by the Python tools that join the records.
 
 Two records with the same fingerprint are the same packet, so the difference
@@ -195,7 +195,7 @@ their IP, UDP and TCP headers, fragments included, as intended.
 |---|---|
 | `ran/pkt-tap/src/fingerprint.rs` | Rust, in every tap. `ran/pkt-tap/tests/fingerprint_vectors.rs` checks the vectors. |
 | `ran/trace/fingerprint.py` | Python reference, standard library only. `python3 ran/trace/fingerprint.py` checks the vectors. |
-| CU-UP (planned) | C++, in the PDCP layer of the OCUDU fork |
+| `third_party/ocudu`: `lib/mec_cast_trace/mec_cast_trace.cpp` | C++, called from the CU-UP's PDCP. The fork's `third_party/ocudu/tests/unittests/mec_cast_trace/` checks every vector's `fingerprint` (it has no `input_hex` to compare): the vectors are copied into the test, so regenerate it when they change. |
 
 A new implementation is done when it reproduces every `input_hex` and every
 `fingerprint` in the vectors.

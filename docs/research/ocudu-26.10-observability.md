@@ -418,3 +418,21 @@ fixtures `srsran_26.10.0.lab.jsonl` (DU) and `srsran_26.10.0.cu.lab.jsonl` (CU).
   `ue_ul_exec`, `cu_up_ue_ul_exec`…) with `"pid": {}`, which some viewers reject.
 - **Capacity on this testbed:** downlink 10 Mbit/s without loss; uplink about 6 Mbit/s,
   PUSCH at QPSK and an SINR near 0 dB with srsUE's ZMQ gains.
+- **The mec-cast trace exporter** (the fork's `lib/mec_cast_trace`, v1 records of
+  [ran/trace/format.md](../../ran/trace/format.md)), on in `odu` and `ocu`, for 25 s of
+  pings across the link (400 of 1 200 bytes at 25 a second):
+  - nothing was dropped: no ring drops, no datagram gaps, and every datagram decoded
+    under `records.py`'s strict rules (DU 3 660 datagrams and 18 705 records, CU 434
+    and 929);
+  - each of the 402 uplink and 402 downlink PDCP SDUs carried the fingerprint of the
+    packet on the UE's tun interface;
+  - each UL `MAC_SDU` (1 569) met its `UL_GRANT`, each DL one (1 194) its `DL_GRANT`,
+    and each `UL_GRANT` (1 971) its `CRC`, on cell, RNTI, HARQ process and slot;
+  - a `MAC_SDU`'s 16-byte snap holds the RLC AM header (18-bit SN), the PDCP header and
+    the start of the IP header;
+  - the CU-UP held an SDU for a median of 5 µs uplink and 3.5 µs downlink;
+  - `SLOT_CLOCK` came every 10.3 ms (9.7 to 11.2): ZMQ's slots run slower than real time;
+  - OCUDU sends a BSR in almost every PUSCH (6 685 records), and its BSR indication has
+    no slot;
+  - the bearer records, sent at attach before anyone listened, are now repeated every
+    second.

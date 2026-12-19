@@ -88,3 +88,12 @@ remote_control:
 #   rlc_enable: true                # /tmp/du_rlc.pcap
 #   f1ap_enable: true               # /tmp/du_f1ap.pcap
 #   f1u_enable: true                # /tmp/du_f1u.pcap: F1-U at the DU
+
+# --- The mec-cast trace exporter (fork only; ran/trace/format.md) -----------
+# Per-packet records from inside the DU, as UDP datagrams to the collector on
+# this host. Off until ran-collector reads them. The DU sends to 55610 and the CU
+# to 55611, so both can share a host.
+mec_cast_trace:
+  enabled: false
+  addr: 127.0.0.1
+  port: 55610

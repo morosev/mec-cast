@@ -9,6 +9,7 @@ module writes and checks:
     python3 ran/trace/records.py --write-vectors    # regenerate them (review the diff)
     python3 ran/trace/records.py --tables           # format.md's layout tables
     python3 ran/trace/records.py --dump FILE        # print a framed trace file
+    python3 ran/trace/records.py --listen PORT FILE [SECONDS]   # record datagrams to FILE
 
 Standard library only; Python 3.8 or newer.
 """
@@ -716,6 +717,28 @@ def dump(path: Path) -> None:
             print("  " + json.dumps(r))
 
 
+def listen(port: int, out: Path, seconds: float) -> None:
+    """Write every datagram received on 127.0.0.1:port to `out`, framed, for `seconds`."""
+    import socket
+    import time
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
+    sock.bind(("127.0.0.1", port))
+    sock.settimeout(0.2)
+    end = time.monotonic() + seconds
+    n = 0
+    with out.open("wb") as f:
+        while time.monotonic() < end:
+            try:
+                data = sock.recv(65_535)
+            except TimeoutError:
+                continue
+            f.write(struct.pack("<I", len(data)) + data)
+            n += 1
+    print(f"{n} datagrams to {out}")
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     default = Path(__file__).with_name("record_vectors.json")
@@ -725,6 +748,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if argv[:1] == ["--tables"]:
         print(tables())
+        return 0
+    if argv[:1] == ["--listen"] and len(argv) in (3, 4):
+        listen(int(argv[1]), Path(argv[2]), float(argv[3]) if len(argv) == 4 else 60.0)
         return 0
     if argv[:1] == ["--dump"] and len(argv) == 2:
         dump(Path(argv[1]))

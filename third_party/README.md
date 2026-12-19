@@ -10,7 +10,7 @@ every docker build context (`.dockerignore`) — `webrtc/` alone is ~20 GB.
 | `webrtc/src` | [WebRTC](https://webrtc.googlesource.com/src) | [mec-cast-webrtc](https://github.com/morosev/mec-cast-webrtc) (`mec-cast`) | `SendTimestampNsExtension`; force every frame to be a timing frame; expose encode duration; a release workflow that prebuilds it |
 | `str0m` | [algesten/str0m](https://github.com/algesten/str0m) | [mec-cast-str0m](https://github.com/morosev/mec-cast-str0m) (`main`) | none in use: the [relay](../edge/README.md#media-relay) needs only upstream features |
 | `mpeg-pcc-tmc13` | [MPEGGroup/mpeg-pcc-tmc13](https://github.com/MPEGGroup/mpeg-pcc-tmc13) (G-PCC reference, v23.0-rc2) | [mpeg-pcc-tmc13](https://github.com/morosev/mpeg-pcc-tmc13) (`master`) | slices of a frame encoded and decoded in parallel; a C interface for embedding the codec |
-| `ocudu` | [OCUDU](https://gitlab.com/ocudu/ocudu) (tag `release_26_10`; GitHub mirror [ocudu/ocudu](https://github.com/ocudu/ocudu)) | [mec-cast-ocudu](https://github.com/morosev/mec-cast-ocudu) (`mec-cast`) | the packet-trace exporter, still to come; until then `mec-cast` is the release unchanged |
+| `ocudu` | [OCUDU](https://gitlab.com/ocudu/ocudu) (tag `release_26_10`; GitHub mirror [ocudu/ocudu](https://github.com/ocudu/ocudu)) | [mec-cast-ocudu](https://github.com/morosev/mec-cast-ocudu) (`mec-cast`) | the packet-trace exporter: `lib/mec_cast_trace` and its hooks |
 
 ## Getting them
 
@@ -57,7 +57,21 @@ The DU and CU hosts, and the lima VM `ran`, build `odu`, `ocu`, `gnb` and
 binary's `--version`, so the script refuses a tree that is not at mec-cast's
 pin or has local changes. It never enters a docker image.
 [docs/research/ocudu-26.10-observability.md](../docs/research/ocudu-26.10-observability.md)
-records what the exporter will hook into.
+records what the exporter hooks into, and why there.
+
+**What `mec-cast` adds to the release:** the trace exporter, which encodes the
+records of [ran/trace/format.md](../ran/trace/format.md) and sends them as UDP
+datagrams. It is off unless a config's `mec_cast_trace.enabled` is true.
+
+| Where | What |
+|---|---|
+| `include/ocudu/mec_cast_trace/`, `lib/mec_cast_trace/` | The library: lock-free queues, the sender thread, the record encoders and the packet fingerprint |
+| `apps/services/mec_cast_trace/`, `apps/du/du.cpp`, `apps/cu/cu.cpp` | The `mec_cast_trace` config section, and starting the sender |
+| `lib/scheduler/cell_scheduler.cpp`, `cell_event_manager.cpp` | Grants, CRC, HARQ-ACK, SR, BSR and PHR |
+| `lib/mac/mac_dl/mac_cell_processor.cpp`, `dl_sch_pdu_assembler.cpp`, `lib/mac/mac_ul/pdu_rx_handler.cpp` | The slot clock, and the RLC PDUs in each transport block |
+| `lib/pdcp/pdcp_entity_{rx,tx}.{h,cpp}`, `pdcp_tx_window.h` | PDCP SDUs, with their fingerprints |
+| `lib/du/du_high/du_manager/du_ue/du_bearer.cpp`, `lib/cu_up/pdu_session_manager_impl.cpp` | The DRBs and their tunnels |
+| `third_party/ocudu/tests/unittests/mec_cast_trace/` | The fingerprint against mec-cast's vectors, and the datagram layout |
 
 - **Licence.** OCUDU is BSD-3-Clause-Open-MPI. Its code may be reused in
   mec-cast if its notice is kept.
