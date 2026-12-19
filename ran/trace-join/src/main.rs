@@ -1,6 +1,14 @@
 //! trace-join: each packet's path through the RAN.
 //!
-//!   trace-join RUN_DIR [--ue-site SITE]
+//!   trace-join RUN_DIR [--ue-site SITE] [--out DIR]     a recorded run, offline
+//!   trace-join serve                        live, on the infra host
+//!
+//! Live, it takes rows over UDP from the packet taps and the DU's and CU's
+//! collectors (their TRACE_JOIN_ADDR) and reads, from the environment:
+//!   TRACE_JOIN_LISTEN   UDP bind (default 0.0.0.0:55620)
+//!   RUNS_DIR            base output directory (default "runs")
+//!   LOGGING_URL         logging service; omit to write the run files only
+//!   TRACE_UE_SITE       the UE tap's TRACE_SITE (default "ue")
 //!
 //! Reads a run folder (the taps' `pkt-*/packets.csv`, `ran-du/trace.rtr`,
 //! `ran-cu/trace.rtr`), joins them, and writes `RUN_DIR/trace-join/`:
@@ -9,10 +17,11 @@
 
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use trace_join::{
-    input, path, quantile, Dir, Frames, Joiner, Journey, Stage, Windows, FRAME_HEADER,
-    JOURNEY_HEADER, WINDOW_HEADER,
+    input, path, quantile, Dir, Frames, Joiner, Journey, Stage, Windows, FRAME_GAP_NS,
+    FRAME_HEADER, JOURNEY_HEADER, WINDOW_HEADER,
 };
 
 fn write_csv<T>(
@@ -29,23 +38,58 @@ fn write_csv<T>(
     out.flush()
 }
 
+fn env(k: &str) -> Option<String> {
+    std::env::var(k).ok().filter(|v| !v.trim().is_empty())
+}
+
+fn serve() -> io::Result<()> {
+    let mut cfg = trace_join::live::LiveConfig::default();
+    if let Some(v) = env("TRACE_JOIN_LISTEN") {
+        cfg.listen = v;
+    }
+    if let Some(v) = env("RUNS_DIR") {
+        cfg.runs_dir = PathBuf::from(v);
+    }
+    cfg.logging_url = env("LOGGING_URL");
+    if let Some(v) = env("TRACE_UE_SITE") {
+        cfg.ue_site = v;
+    }
+    static STOP: AtomicBool = AtomicBool::new(false);
+    extern "C" fn on_signal(_: libc::c_int) {
+        STOP.store(true, Ordering::SeqCst);
+    }
+    // SAFETY: the handler only stores to an atomic, which is async-signal-safe.
+    unsafe {
+        libc::signal(libc::SIGINT, on_signal as *const () as libc::sighandler_t);
+        libc::signal(libc::SIGTERM, on_signal as *const () as libc::sighandler_t);
+    }
+    trace_join::live::serve(&cfg, &STOP)
+}
+
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("serve") {
+        return serve();
+    }
     let mut run_dir: Option<PathBuf> = None;
     let mut ue_site = "ue".to_string();
+    let mut out_dir: Option<PathBuf> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--ue-site" => ue_site = it.next().cloned().unwrap_or_default(),
+            "--out" => out_dir = it.next().map(PathBuf::from),
             "-h" | "--help" => {
-                eprintln!("usage: trace-join RUN_DIR [--ue-site SITE]");
+                eprintln!(
+                    "usage: trace-join RUN_DIR [--ue-site SITE] [--out DIR] | trace-join serve"
+                );
                 return Ok(());
             }
             other => run_dir = Some(PathBuf::from(other)),
         }
     }
     let Some(run_dir) = run_dir else {
-        eprintln!("usage: trace-join RUN_DIR [--ue-site SITE]");
+        eprintln!("usage: trace-join RUN_DIR [--ue-site SITE] [--out DIR] | trace-join serve");
         std::process::exit(2);
     };
 
@@ -83,16 +127,21 @@ fn main() -> io::Result<()> {
 
     let mut journeys = Vec::new();
     joiner.finish(&mut journeys);
-    let (mut frames, mut windows) = (Frames::new(0), Windows::new(1_000_000_000, 0));
+    // In the order the live join lets them go, so that frames group the same.
+    journeys.sort_by_key(|j| j.updated);
+    let (mut frames, mut windows) = (Frames::new(FRAME_GAP_NS), Windows::new(1_000_000_000, 0));
+    let (mut frame_rows, mut window_rows) = (Vec::new(), Vec::new());
     for j in &journeys {
         frames.add(j);
+        frames.poll(&mut frame_rows);
         windows.add(j);
     }
-    let (mut frame_rows, mut window_rows) = (Vec::new(), Vec::new());
     frames.finish(&mut frame_rows);
     windows.finish(&mut window_rows);
 
-    let out = run_dir.join("trace-join");
+    // The live service writes RUN_DIR/trace-join on the infra host: --out
+    // keeps an offline join beside it rather than over it.
+    let out = out_dir.unwrap_or_else(|| run_dir.join("trace-join"));
     std::fs::create_dir_all(&out)?;
     write_csv(
         &out.join("journeys.csv"),

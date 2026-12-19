@@ -21,7 +21,7 @@ COPY ran ./ran
 # linux-ptp: open the host PHC passed in as PTP_DEVICE, so every KPI entry
 # carries a real ptp.reliable. Without it the device is ignored, which is how
 # the collector shipped for its whole life.
-RUN cargo build --release -p ran-collector -p pkt-tap \
+RUN cargo build --release -p ran-collector -p pkt-tap -p trace-join \
         --features ran-collector/linux-ptp,pkt-tap/linux-ptp
 
 FROM debian:bookworm-slim
@@ -29,7 +29,7 @@ FROM debian:bookworm-slim
 ARG VCS_REF=unknown
 ARG VERSION=unknown
 LABEL org.opencontainers.image.title="mec-cast-ran" \
-      org.opencontainers.image.description="OCUDU DU/CU metrics collector and packet tap" \
+      org.opencontainers.image.description="OCUDU DU/CU metrics collector, packet tap and trace-join" \
       org.opencontainers.image.source="https://github.com/morosev/mec-cast" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${VCS_REF}" \
@@ -46,5 +46,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /build/target/release/ran-collector /usr/local/bin/ran-collector
 COPY --from=build /build/target/release/pkt-tap /usr/local/bin/pkt-tap
+COPY --from=build /build/target/release/trace-join /usr/local/bin/trace-join
 WORKDIR /
 ENTRYPOINT ["/usr/local/bin/ran-collector"]

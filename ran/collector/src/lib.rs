@@ -24,6 +24,7 @@
 #[cfg(feature = "admin")]
 use mec_cast_telemetry::admin;
 pub mod normalise;
+pub mod pdcp;
 pub mod pdus;
 pub mod source;
 pub mod trace;
@@ -466,13 +467,16 @@ impl RunSession {
 
         // The trace records are kept beside the reports. A file that cannot
         // be opened costs the trace, not the run.
-        let trace = cfg.trace.as_ref().and_then(|t| match t.start(&out_dir) {
-            Ok(()) => Some(t.clone()),
-            Err(e) => {
-                eprintln!("[ran-collector] cannot open {}: {e}", trace::FILE_NAME);
-                None
-            }
-        });
+        let trace = cfg
+            .trace
+            .as_ref()
+            .and_then(|t| match t.start(&out_dir, run_id) {
+                Ok(()) => Some(t.clone()),
+                Err(e) => {
+                    eprintln!("[ran-collector] cannot open {}: {e}", trace::FILE_NAME);
+                    None
+                }
+            });
 
         Ok(Self {
             trace,

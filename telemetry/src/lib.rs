@@ -32,6 +32,7 @@ pub mod ptp;
 #[cfg(feature = "pyo3")]
 mod py;
 pub mod recorder;
+pub mod rows;
 
 #[cfg(all(target_os = "linux", feature = "linux-ptp"))]
 pub use clock::PhcClock;

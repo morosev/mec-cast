@@ -5,9 +5,10 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
-use ran_collector::trace::{self, field_offset};
+use ran_collector::pdcp::PdcpRecord;
+use ran_collector::trace;
 
-use crate::{Datagram, Dir, Encap, Frame, PdcpRow, PduSummary, TapRow};
+use crate::{Datagram, Encap, Frame, PdcpRow, PduSummary, TapRow};
 
 /// One `packets.csv` line, by the file's own header.
 pub struct TapCsv {
@@ -114,43 +115,17 @@ pub fn taps(run_dir: &Path) -> io::Result<Vec<(String, Vec<TapRow>)>> {
 
 /// The CU-UP's PDCP records in a `trace.rtr`.
 pub fn pdcp(data: &[u8]) -> Vec<PdcpRow> {
-    const UL: u16 = 13;
-    const DL: u16 = 14;
-    const FLAG_FP: u8 = 0x08;
-    let at = |t: u16, f: &str| field_offset(t, f).expect("a PDCP field of format.md");
-    let (drb, bits, count, len, t_rx, fp) = (
-        at(UL, "drb"),
-        at(UL, "sn_bits"),
-        at(UL, "count"),
-        at(UL, "sdu_len"),
-        at(UL, "t_rx_ns"),
-        at(UL, "fp"),
-    );
-    let discarded = at(DL, "discarded");
-    let u32_at = |b: &[u8], i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
     let mut out = Vec::new();
     for frame in trace::frames(data) {
         let Ok((_, records)) = trace::decode(frame) else {
             continue;
         };
-        for r in records {
-            if r.type_id != UL && r.type_id != DL {
-                continue;
-            }
-            let b = r.raw;
-            out.push(PdcpRow {
-                dir: if r.type_id == UL { Dir::Up } else { Dir::Down },
-                t_ns: r.t_ns,
-                t_rx_ns: i64::from_le_bytes(b[t_rx..t_rx + 8].try_into().unwrap()),
-                drb: b[drb],
-                sn_bits: b[bits],
-                count: u32_at(b, count),
-                sdu_len: u32_at(b, len),
-                fp: (r.flags & FLAG_FP != 0)
-                    .then(|| u64::from_le_bytes(b[fp..fp + 8].try_into().unwrap())),
-                discarded: r.type_id == DL && b[discarded] != 0,
-            });
-        }
+        out.extend(
+            records
+                .iter()
+                .filter_map(PdcpRecord::from_record)
+                .map(PdcpRow::from),
+        );
     }
     out
 }

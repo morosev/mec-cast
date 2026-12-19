@@ -619,11 +619,17 @@ this host's own processing.
 With the fork's exporter on (2.6), trace-join adds the DU's and CU-UP's own
 stages to the taps', and adds packets up by application frame:
 
+With `TRACE=1` the `trace-join` service does this live: it writes
+`runs/<run_id>/trace-join/` as the run goes and posts each frame's and each
+second's path delays to the logging service (service `mec-cast-ran-trace`).
+The same join from the files, after the run:
+
 ```bash
-cargo run --release -p trace-join -- runs/<run_id>   # writes runs/<run_id>/trace-join/
+cargo run --release -p trace-join -- runs/<run_id> --out /tmp/join
 ```
 
-[ran/trace-join](../../ran/trace-join/README.md) names the stages.
+[ran/trace-join](../../ran/trace-join/README.md) names the stages and the
+logging entries.
 
 ### 2.8 Tear down
 

@@ -938,7 +938,11 @@ dependencies = [
 name = "trace-join"
 version = "0.1.0"
 dependencies = [
+ "libc",
+ "mec-cast-telemetry",
  "ran-collector",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

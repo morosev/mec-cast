@@ -28,7 +28,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
+use crate::pdcp::PdcpRecord;
 use crate::pdus::{PduSummary, Reassembler};
+use mec_cast_telemetry::rows::RowSender;
 
 pub const MAGIC: &[u8; 4] = b"MCTR";
 pub const VERSION: u8 = 1;
@@ -463,6 +465,8 @@ struct Shared {
     pdus: Option<Reassembler>,
     pdu_file: Option<BufWriter<File>>,
     rows: Vec<PduSummary>,
+    /// trace-join, live: the DU's PDU rows, or the CU-UP's PDCP records.
+    join: Option<RowSender>,
 }
 
 impl Shared {
@@ -475,6 +479,11 @@ impl Shared {
             re.count(&self.rows);
             self.total.pdus = re.stats.complete;
             self.total.pdus_incomplete = re.stats.incomplete;
+        }
+        if let Some(join) = self.join.as_mut() {
+            for r in &self.rows {
+                join.push(&r.csv());
+            }
         }
         if let Some(f) = self.pdu_file.as_mut() {
             for r in &self.rows {
@@ -543,6 +552,12 @@ impl Shared {
             for r in &records {
                 re.feed(r, &mut self.rows);
             }
+        } else if let Some(join) = self.join.as_mut() {
+            for r in &records {
+                if let Some(p) = PdcpRecord::from_record(r) {
+                    join.push(&p.csv());
+                }
+            }
         }
         self.write_rows();
         self.total.exporter_dropped = self.exporter_dropped();
@@ -578,13 +593,34 @@ impl TraceTap {
     /// recorded are checked and counted, and not kept.
     /// With `pdus` (the DU), it also rebuilds each PDCP PDU and keeps one row
     /// per PDU in the run's `pdus.csv` ([`crate::pdus`]).
-    pub fn spawn(addr: &str, pdus: bool, stop: Arc<AtomicBool>) -> std::io::Result<TraceTap> {
+    ///
+    /// With `join` (trace-join's address, `TRACE_JOIN_ADDR`), the run's rows
+    /// also go there as they come: the DU's PDU rows, or the CU-UP's PDCP
+    /// records ([`crate::pdcp`]), named by `source`.
+    pub fn spawn(
+        addr: &str,
+        pdus: bool,
+        join: Option<(&str, &str)>,
+        stop: Arc<AtomicBool>,
+    ) -> std::io::Result<TraceTap> {
+        let join = match join {
+            Some((to, source)) => {
+                let (kind, header) = if pdus {
+                    ("pdu", crate::pdus::CSV_HEADER)
+                } else {
+                    ("pdcp", crate::pdcp::CSV_HEADER)
+                };
+                Some(RowSender::new(to, kind, source, header)?)
+            }
+            None => None,
+        };
         let socket = UdpSocket::bind(addr)?;
         socket.set_read_timeout(Some(Duration::from_millis(200)))?;
         set_receive_buffer(&socket, 4 << 20);
         let local = socket.local_addr()?;
         let shared = Arc::new(Mutex::new(Shared {
             pdus: pdus.then(Reassembler::new),
+            join,
             ..Shared::default()
         }));
         let thread = {
@@ -607,7 +643,7 @@ impl TraceTap {
 
     /// Start keeping datagrams in `<out_dir>/trace.rtr`, appending as the
     /// other run files do. Stops a previous run's file first.
-    pub fn start(&self, out_dir: &Path) -> std::io::Result<()> {
+    pub fn start(&self, out_dir: &Path, run_id: &str) -> std::io::Result<()> {
         let file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -630,6 +666,9 @@ impl TraceTap {
         }
         s.file = Some(BufWriter::with_capacity(1 << 20, file));
         s.run_base = s.total;
+        if let Some(join) = s.join.as_mut() {
+            join.set_run(run_id);
+        }
         Ok(())
     }
 
@@ -642,6 +681,9 @@ impl TraceTap {
             re.finish(&mut s.rows);
         }
         s.write_rows();
+        if let Some(join) = s.join.as_mut() {
+            join.set_run("");
+        }
         if let Some(mut file) = s.pdu_file.take() {
             let _ = file.flush();
         }
@@ -679,7 +721,13 @@ fn receive(socket: UdpSocket, shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>)
     let mut last_flush = Instant::now();
     while !stop.load(Ordering::SeqCst) {
         match socket.recv(&mut buf) {
-            Ok(n) => shared.lock().unwrap().take(&buf[..n]),
+            Ok(n) => {
+                let mut s = shared.lock().unwrap();
+                s.take(&buf[..n]);
+                if let Some(join) = s.join.as_mut() {
+                    join.flush_if_due(Duration::from_millis(100));
+                }
+            }
             Err(e)
                 if matches!(
                     e.kind(),

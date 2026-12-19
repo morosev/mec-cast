@@ -32,6 +32,7 @@ pub use dissect::{dissect, DecodeCfg, Dir, Encap, Link, Packet, Skip};
 pub use filter::{Filter, Verdict};
 pub use record::Stats;
 
+use mec_cast_telemetry::rows::RowSender;
 use record::{CsvFile, Row, PACKETS_HEADER, STATS_HEADER};
 
 const SECOND_NS: i64 = 1_000_000_000;
@@ -56,6 +57,9 @@ pub struct Config {
     pub runs_dir: PathBuf,
     /// `PTP_DEVICE`, the PHC for the `ptp` column (live only).
     pub ptp_device: Option<String>,
+    /// `TRACE_JOIN_ADDR`: trace-join's `host[:port]`, which also gets every
+    /// row (best effort, `mec_cast_telemetry::rows`). None: the file only.
+    pub join_addr: Option<String>,
 }
 
 impl Config {
@@ -116,6 +120,7 @@ impl Config {
             run_id: var("RUN_ID").unwrap_or_else(|| "dev-run".into()),
             runs_dir: PathBuf::from(var("RUNS_DIR").unwrap_or_else(|| "runs".into())),
             ptp_device: var("PTP_DEVICE"),
+            join_addr: var("TRACE_JOIN_ADDR"),
         })
     }
 
@@ -209,6 +214,8 @@ pub struct Tap {
     ptp: Option<PtpMonitor>,
     ptp_last: Option<PtpQuality>,
     write_warned: bool,
+    /// The rows, to trace-join as well.
+    join: Option<RowSender>,
 }
 
 impl Tap {
@@ -221,7 +228,21 @@ impl Tap {
         let filter =
             Filter::parse(&cfg.filter).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
         let ptp_last = ptp.as_ref().map(PtpMonitor::poll);
+        // A join address that does not resolve costs the live join, not the run.
+        let join = cfg.join_addr.as_deref().and_then(|addr| {
+            match RowSender::new(addr, "pkt", &format!("pkt-{}", cfg.site), PACKETS_HEADER) {
+                Ok(mut s) => {
+                    s.set_run(&cfg.run_id);
+                    Some(s)
+                }
+                Err(e) => {
+                    eprintln!("[pkt-tap] TRACE_JOIN_ADDR {addr}: {e}; rows go to the file only");
+                    None
+                }
+            }
+        });
         Ok(Self {
+            join,
             site: cfg.site.clone(),
             ifaces,
             decode: cfg.decode,
@@ -270,7 +291,13 @@ impl Tap {
             pkt: &pkt,
             ptp: self.ptp_last.map(|q| q.reliable),
         };
+        let start = self.packets.buf().len();
         record::packet_row(self.packets.buf(), &row);
+        if let Some(join) = self.join.as_mut() {
+            if let Ok(line) = std::str::from_utf8(&self.packets.buf()[start..]) {
+                join.push(line);
+            }
+        }
         self.stats.recorded += 1;
         let r = self.packets.end_row();
         self.check(r);
@@ -301,6 +328,9 @@ impl Tap {
         }
         let r = self.packets.flush();
         self.check(r);
+        if let Some(join) = self.join.as_mut() {
+            join.flush();
+        }
         let ptp = self.ptp_last.map(|q| (q.offset_ns, q.reliable));
         record::stats_row(self.stats_file.buf(), now_ns, &self.stats, ptp);
         let r = self.stats_file.flush();

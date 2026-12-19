@@ -808,6 +808,12 @@ TRACE_IFACE=wwan0 EDGE_HOST=<edge> INFRA_HOST=<infra> bash deploy/lab/deploy.sh 
   packets around the tap, and their fingerprints then match nowhere.
 - PTP must be locked on every traced host: the segments between hosts are
   differences of their clocks.
+- The taps and the DU's and CU's collectors also send their rows to
+  trace-join on the infra host (`TRACE_JOIN_ADDR`, default `INFRA_HOST`;
+  UDP 55620 must reach it). trace-join posts each frame's and each second's
+  path delays to the logging service and writes `runs/<run_id>/trace-join/`
+  there ([ran/trace-join](../../ran/trace-join/README.md)). Set
+  `TRACE_JOIN_ADDR=` to send nothing.
 
 The admin shows each tap as `pkt-<host>-<site>`. It records only during a run,
 into `runs/<run_id>/pkt-<site>/`; after `collect-runs.sh`,

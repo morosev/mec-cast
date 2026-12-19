@@ -160,6 +160,7 @@ RUN_ID=$(uuidgen | tr A-F a-f) target/release/pkt-tap
 | `TRACE_FILTER` | every IP packet | See [Filter](#filter) |
 | `TRACE_PDCP_SN_BITS` | `18` | The PDCP SN length on F1-U, `12` or `18`, as the DRB is configured |
 | `TRACE_RTP_EXT_ID` | `12` | The send-timestamp extension's ID, as negotiated in SDP |
+| `TRACE_JOIN_ADDR` | none | [trace-join](../trace-join/README.md)'s `host[:port]` (port 55620): each row also goes there, best effort, for the live join |
 | `PTP_DEVICE` | — | The PHC for the `ptp` column, e.g. `/dev/ptp0`; needs the `linux-ptp` build |
 | `RUN_ID` | `dev-run` | The experiment id, the same at every site. Ignored under the admin. |
 | `RUNS_DIR` | `runs` | The base directory |

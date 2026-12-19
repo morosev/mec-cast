@@ -188,6 +188,8 @@ services:
       RAN_NODE: du
       RAN_METRICS_SOURCE: ws
       RAN_METRICS_WS: ${DU_METRICS_WS:-127.0.0.1:8001}
+      # trace-join's published port (profile trace); nothing listens without it.
+      TRACE_JOIN_ADDR: 127.0.0.1
     volumes:
       - ../../runs:/runs
 
@@ -206,6 +208,8 @@ services:
       RAN_NODE: cu
       RAN_METRICS_SOURCE: ws
       RAN_METRICS_WS: ${CU_METRICS_WS:-127.0.0.1:8011}
+      # trace-join's published port (profile trace); nothing listens without it.
+      TRACE_JOIN_ADDR: 127.0.0.1
     volumes:
       - ../../runs:/runs
 
@@ -235,6 +239,8 @@ services:
       TRACE_SITE: ue
       TRACE_IFACE: tun_srsue
       TRACE_FILTER: ${TRACE_FILTER:-}
+      # By name, over the compose network: 10.53.1.1 would route over 5G.
+      TRACE_JOIN_ADDR: trace-join
       ADMIN_URL: ws://admin:8099/ws/node
       RUNS_DIR: /runs
       ZONE: ${ZONE:-}
@@ -253,6 +259,7 @@ services:
       # lo carries the host's own services too: keep F1-U only.
       TRACE_FILTER: gtpu
       TRACE_PDCP_SN_BITS: ${TRACE_PDCP_SN_BITS:-}
+      TRACE_JOIN_ADDR: 127.0.0.1
       ADMIN_URL: ws://127.0.0.1:8099/ws/node
       RUNS_DIR: /runs
       ZONE: ${ZONE:-}
@@ -270,9 +277,26 @@ services:
       # Docker names the bridge after the core network's id.
       TRACE_IFACE: route:${CORE_ADDR:-10.53.1.2}
       TRACE_FILTER: ${TRACE_FILTER:-}
+      TRACE_JOIN_ADDR: 127.0.0.1
       ADMIN_URL: ws://127.0.0.1:8099/ws/node
       RUNS_DIR: /runs
       ZONE: ${ZONE:-}
+    volumes:
+      - ../../runs:/runs
+    restart: unless-stopped
+  # trace-join (ran/trace-join): the collectors and the taps send their rows
+  # here; it writes runs/<run_id>/trace-join/ and posts path delays per frame
+  # and per second to the logging service.
+  trace-join:
+    image: mec-cast-ran
+    profiles: ["trace"]
+    entrypoint: ["/usr/local/bin/trace-join", "serve"]
+    environment:
+      RUNS_DIR: /runs
+      LOGGING_URL: http://logging:8000
+      TRACE_UE_SITE: ue
+    ports:
+      - "55620:55620/udp"
     volumes:
       - ../../runs:/runs
     restart: unless-stopped

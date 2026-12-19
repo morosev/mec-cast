@@ -15,6 +15,8 @@
 //!   RUN_ID              experiment run id (default "dev-run"); ignored under
 //!                       the admin, which names the runs
 //!   RUNS_DIR            base output directory (default "runs")
+//!   TRACE_JOIN_ADDR     trace-join's host[:port] (port 55620): every row also
+//!                       goes there, best effort, for the live join (optional)
 //!   ADMIN_URL           admin service, e.g. ws://edge:8099/ws/node: live
 //!                       capture records only while the admin has a run on
 

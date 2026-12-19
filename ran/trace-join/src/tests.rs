@@ -219,3 +219,45 @@ fn twelve_bit_pdcp_sns_join_too() {
     j.pdcp(p);
     assert_eq!(j.stats.du_joined, 1);
 }
+
+#[test]
+fn live_a_slow_packet_does_not_split_its_frame() {
+    // Two packets of one frame leave the UE together; one reaches the core
+    // after 50 ms, the other after 139 ms, longer than the frames settle.
+    // Another frame's packets, every 20 ms, keep the clock moving.
+    let settle = 300 * MS;
+    let mut j = Joiner::new("ue", settle);
+    let mut frames = Frames::new(settle / 3);
+    let mut rows = Vec::new();
+    let f = |sn| Frame::Rtps {
+        writer: "ab".into(),
+        sn,
+    };
+    let send = |j: &mut Joiner, t: i64, fp: u64, sn: u64, site: &str| {
+        let mut r = tap(site, t, Some(true), Encap::Ip, fp);
+        r.frame = Some(f(sn));
+        j.tap(r);
+    };
+    send(&mut j, 0, 1, 1, "ue");
+    send(&mut j, 1, 2, 1, "ue");
+    for t in (20..1000).step_by(20) {
+        if t == 60 {
+            send(&mut j, 50, 1, 1, "core");
+        }
+        if t == 140 {
+            send(&mut j, 140, 2, 1, "core");
+        }
+        send(&mut j, t, 100 + t as u64, 2, "ue");
+        let mut out = Vec::new();
+        j.poll(&mut out);
+        out.iter().for_each(|p| frames.add(p));
+        frames.poll(&mut rows);
+    }
+    let mut out = Vec::new();
+    j.finish(&mut out);
+    out.iter().for_each(|p| frames.add(p));
+    frames.finish(&mut rows);
+    let first: Vec<_> = rows.iter().filter(|r| r.frame == f(1)).collect();
+    assert_eq!(first.len(), 1, "one row for the frame");
+    assert_eq!(first[0].packets, 2);
+}

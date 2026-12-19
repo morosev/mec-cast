@@ -127,7 +127,7 @@ fn record_hex(name: &str) -> Vec<u8> {
 #[test]
 fn a_run_keeps_its_datagrams_and_counts_what_was_lost() {
     let stop = Arc::new(AtomicBool::new(false));
-    let tap = TraceTap::spawn("127.0.0.1:0", true, Arc::clone(&stop)).unwrap();
+    let tap = TraceTap::spawn("127.0.0.1:0", true, None, Arc::clone(&stop)).unwrap();
     let to = tap.local_addr();
     let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
 
@@ -137,7 +137,7 @@ fn a_run_keeps_its_datagrams_and_counts_what_was_lost() {
     wait_for(&tap, 1);
 
     let dir = scratch("trace-run");
-    tap.start(&dir).unwrap();
+    tap.start(&dir, "run-1").unwrap();
     let stream = record_hex("stream");
     let drops = record_hex("drops"); // ring 2: 17 dropped of 90 211
     let kept = [
@@ -187,6 +187,68 @@ fn a_run_keeps_its_datagrams_and_counts_what_was_lost() {
         std::fs::read(dir.join(trace::FILE_NAME)).unwrap().len(),
         file.len()
     );
+
+    stop.store(true, Ordering::SeqCst);
+    tap.join();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_cus_pdcp_records_go_to_trace_join_during_a_run() {
+    use mec_cast_telemetry::rows::RowDatagram;
+    let join = UdpSocket::bind("127.0.0.1:0").unwrap();
+    join.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let join_addr = join.local_addr().unwrap().to_string();
+    let stop = Arc::new(AtomicBool::new(false));
+    let tap = TraceTap::spawn(
+        "127.0.0.1:0",
+        false,
+        Some((join_addr.as_str(), "cu-test")),
+        Arc::clone(&stop),
+    )
+    .unwrap();
+    let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let dir = scratch("trace-join-rows");
+    tap.start(&dir, "run-7").unwrap();
+    tx.send_to(
+        &datagram(
+            3,
+            0,
+            &[
+                record_hex("pdcp_ul"),
+                record_hex("pdcp_dl"),
+                record_hex("crc"),
+            ],
+        ),
+        tap.local_addr(),
+    )
+    .unwrap();
+    wait_for(&tap, 1);
+    tap.stop();
+
+    let mut buf = vec![0u8; 65536];
+    let n = join.recv(&mut buf).unwrap();
+    let text = String::from_utf8(buf[..n].to_vec()).unwrap();
+    let d = RowDatagram::parse(&text).unwrap();
+    assert_eq!((d.kind, d.run_id, d.source), ("pdcp", "run-7", "cu-test"));
+    assert_eq!(d.header, ran_collector::pdcp::CSV_HEADER);
+    let rows: Vec<_> = d
+        .rows
+        .iter()
+        .map(|r| ran_collector::pdcp::PdcpRecord::parse(r).unwrap())
+        .collect();
+    assert_eq!(rows.iter().map(|r| r.dir).collect::<Vec<_>>(), [0, 1]);
+    // The same values the vectors give the records.
+    let v = vectors();
+    let want = v["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "pdcp_ul")
+        .unwrap()["fields"]
+        .clone();
+    assert_eq!(rows[0].count as u64, want["count"].as_u64().unwrap());
+    assert_eq!(rows[0].t_rx_ns, want["t_rx_ns"].as_i64().unwrap());
 
     stop.store(true, Ordering::SeqCst);
     tap.join();

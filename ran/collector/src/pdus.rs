@@ -231,6 +231,50 @@ impl PduSummary {
     }
 }
 
+impl PduSummary {
+    /// A row back, by `CSV_HEADER`'s columns: what trace-join reads.
+    pub fn parse(line: &str) -> Option<PduSummary> {
+        let f: Vec<&str> = line.trim_end().split(',').collect();
+        if f.len() < 24 {
+            return None;
+        }
+        fn o<T: std::str::FromStr>(v: &str) -> Option<T> {
+            if v.is_empty() {
+                None
+            } else {
+                v.parse().ok()
+            }
+        }
+        let slot = |a: &str, b: &str| Some((o::<u16>(a)?, o::<u8>(b)?));
+        Some(PduSummary {
+            t_first_ns: f[0].parse().ok()?,
+            t_last_ns: f[1].parse().ok()?,
+            t_sched_ns: o(f[2]),
+            t_done_ns: o(f[3]),
+            dir: f[4].parse().ok()?,
+            cell: f[5].parse().ok()?,
+            ue: f[6].parse().ok()?,
+            rnti: f[7].parse().ok()?,
+            drb: f[8].parse().ok()?,
+            lcid: f[9].parse().ok()?,
+            rlc_sn: o(f[10]),
+            pdcp_hdr: (!f[11].is_empty())
+                .then(|| u32::from_str_radix(f[11], 16).ok())
+                .flatten(),
+            complete: f[12] == "1",
+            len: f[13].parse().ok()?,
+            segments: f[14].parse().ok()?,
+            rlc_retx: f[15].parse().ok()?,
+            tbs: f[16].parse().ok()?,
+            prbs: f[17].parse().ok()?,
+            harq_retx: f[18].parse().ok()?,
+            mcs_min: o(f[19]),
+            first_slot: slot(f[20], f[21]),
+            last_slot: slot(f[22], f[23]),
+        })
+    }
+}
+
 /// What the reassembler did, for the admin and the run's report.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PduStats {
@@ -1019,6 +1063,26 @@ mod tests {
             (Some(0x800007), 11, true)
         );
         assert_eq!(re.stats.unknown_bearer, 0);
+    }
+
+    #[test]
+    fn a_row_comes_back() {
+        let mut re = Reassembler::new();
+        let mut rows = feed(
+            &mut re,
+            &[
+                bearer(),
+                grant(UL_GRANT, 1, 10, 0, 1, 0, 4),
+                outcome(CRC, 5, 10, 0, 1),
+                sdu(5, 10, 0, 0, 58, &[0x80, 0x00, 0x09, 0x80, 0x00, 0x09]),
+                sdu(6, 11, 1, 0, 103, &[0x90, 0x00, 0x0a, 0x80, 0x00, 0x0a]),
+            ],
+        );
+        re.finish(&mut rows);
+        assert_eq!(rows.len(), 2);
+        for r in rows {
+            assert_eq!(PduSummary::parse(&r.csv()), Some(r));
+        }
     }
 
     #[test]

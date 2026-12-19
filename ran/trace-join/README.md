@@ -15,16 +15,56 @@ How they join:
 The result is each packet's time at every stage it passed, and the delay
 between consecutive stages.
 
+It runs in two modes, which give the same rows.
+
+**Live**, on the infra host (compose service `trace-join`, profile `trace`
+locally). The sources send their rows as they make them, to UDP 55620, best
+effort:
+
+| Source | Rows (`mec_cast_telemetry::rows`, kind) | Set by |
+|---|---|---|
+| Each packet tap | its `packets.csv` rows (`pkt`) | `TRACE_JOIN_ADDR` |
+| The DU's collector | its `pdus.csv` rows (`pdu`) | `TRACE_JOIN_ADDR` |
+| The CU's collector | one row per `PDCP_UL` and `PDCP_DL` record (`pdcp`, `ran_collector::pdcp`) | `TRACE_JOIN_ADDR` |
+
+Each datagram names its run, so trace-join joins each run apart. For each it:
+- writes `runs/<run_id>/trace-join/` on the infra host as the run goes;
+- posts to the logging service one entry per frame and one per second and
+  direction (service `mec-cast-ran-trace`, `trace_id` = the run id);
+- ends the run after 10 s with no rows, with a summary entry: rows and
+  datagrams lost per source, packets, frames, DU rows joined.
+
+A packet is let go 3 s after its newest row (the DU's downlink rows come
+0.5 s late), so the first entries appear about 4 s into a run.
+
+| Variable | Default | |
+|---|---|---|
+| `TRACE_JOIN_LISTEN` | `0.0.0.0:55620` | UDP bind |
+| `RUNS_DIR` | `runs` | |
+| `LOGGING_URL` | none | Omit to write the run files only |
+| `TRACE_UE_SITE` | `ue` | The UE tap's `TRACE_SITE` |
+
 ```bash
-cargo run --release -p trace-join -- runs/<run_id>             # after collect-runs.sh, or on a single host
-cargo run --release -p trace-join -- runs/<run_id> --ue-site ue
+cargo run --release -p trace-join -- serve
 ```
 
+**Offline**, from a run's files, after `collect-runs.sh` or on a single host.
 It reads `pkt-*/packets.csv`, `ran-du/trace.rtr` (deriving the PDU rows as
 the DU's collector does) and `ran-cu/trace.rtr`, prints each segment per
-direction, and writes `runs/<run_id>/trace-join/`. This is the offline mode.
-The live mode will run on the infra host and post the same windows to the
-logging service; it is not built yet.
+direction, and writes `runs/<run_id>/trace-join/`. `--out` writes elsewhere:
+on the infra host that folder is the live mode's.
+
+```bash
+cargo run --release -p trace-join -- runs/<run_id>
+```
+
+```bash
+cargo run --release -p trace-join -- runs/<run_id> --ue-site ue --out /tmp/join
+```
+
+On a local DDS run (robotics, 5 000 points at 5 Hz, 30 s), live and offline
+gave the same 4 768 packets, 122 frames and 301 windows, row for row; no
+datagram was lost.
 
 ## Stages
 
@@ -61,7 +101,21 @@ F1-U tap, `du_done-cu_rx` replaces `du_done-f1u` and `f1u-cu_rx`.
 
 Packets map to frames as [pkt-tap's "From packets to frames"](../pkt-tap/README.md#from-packets-to-frames)
 describes: a datagram's later IP fragments take its first fragment's frame.
-Zenoh over TCP has no frame keys.
+A frame closes 1 s after its newest packet. DDS discovery repeats one
+writer's sequence number every 3 s, so each announcement is a frame of its
+own. Zenoh over TCP has no frame keys.
+
+## Logging entries
+
+| `context.kind` | One per | `context.norm` metrics |
+|---|---|---|
+| `frame` | Frame | `frame.<from>-<to>_ns` between consecutive stages' last packets; `frame.network_ns`, the first packet at its first stage after `app` to the last at its last stage; `frame.packets`, `.tbs`, `.prbs`, `.harq_retx`, `.rlc_retx` |
+| `window` | Second and direction | `path.<segment>.p50_ns`, `.p95_ns`, `.max_ns`, `.packets` |
+| `summary` | Run, at its end | none: counts in `context` |
+
+Frame entries also carry each stage's first and last time
+(`context.stages`). The norm rows have `metric`, `value`, `unit` and `t_ns`
+(the frame's first sighting, or the window's start).
 
 ## What it shows, and its limits
 

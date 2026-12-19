@@ -57,6 +57,10 @@ services:
       RAN_METRICS_WS: ${RAN_METRICS_WS:-127.0.0.1:8001}
       # The fork's trace records (mec_cast_trace in the DU config): empty = 127.0.0.1:55610; off = none.
       RAN_TRACE_ADDR: ${RAN_TRACE_ADDR:-}
+      # trace-join on the infra host (ran/trace-join): the run's trace rows
+      # also go there, best effort, for the live path delays. `-`: empty
+      # sends nothing.
+      TRACE_JOIN_ADDR: ${TRACE_JOIN_ADDR-${INFRA_HOST:?set INFRA_HOST}}
     volumes:
       - ../../runs:/runs
     devices:

@@ -19,6 +19,7 @@
 //! [`Joiner::finish`] lets every journey go.
 
 pub mod input;
+pub mod live;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -173,6 +174,22 @@ pub struct PdcpRow {
     pub discarded: bool,
 }
 
+impl From<ran_collector::pdcp::PdcpRecord> for PdcpRow {
+    fn from(r: ran_collector::pdcp::PdcpRecord) -> Self {
+        PdcpRow {
+            dir: if r.dir == 0 { Dir::Up } else { Dir::Down },
+            t_ns: r.t_ns,
+            t_rx_ns: r.t_rx_ns,
+            drb: r.drb,
+            sn_bits: r.sn_bits,
+            count: r.count,
+            sdu_len: r.sdu_len,
+            fp: r.fp,
+            discarded: r.discarded,
+        }
+    }
+}
+
 impl PdcpRow {
     pub fn sn(&self) -> u32 {
         self.count & ((1u32 << self.sn_bits.min(31)) - 1)
@@ -206,7 +223,7 @@ pub struct Journey {
     /// Downlink: the CU-UP's discard timer removed it.
     pub discarded: bool,
     /// The newest time any source added to it, on the sources' own clock.
-    updated: i64,
+    pub updated: i64,
 }
 
 impl Journey {
@@ -457,7 +474,7 @@ impl Joiner {
 
     /// The journeys nothing has been added to for the settling time.
     pub fn poll(&mut self, out: &mut Vec<Journey>) {
-        let cut = self.now - self.settle_ns;
+        let cut = self.now.saturating_sub(self.settle_ns);
         let done: Vec<u64> = self
             .journeys
             .iter()
@@ -465,7 +482,7 @@ impl Joiner {
             .map(|(fp, _)| *fp)
             .collect();
         self.release(done, out);
-        let keep = self.now - KEEP_NS;
+        let keep = self.now.saturating_sub(KEEP_NS);
         self.datagrams.retain(|_, v| v.2 >= keep);
         self.pdcp_by_sn.retain(|_, v| v.1 >= keep);
         self.du_by_sn.retain(|_, v| v.1 >= keep);
@@ -535,8 +552,13 @@ impl FrameRow {
     }
 }
 
+/// How long a frame stays open after its newest packet. Longer than any
+/// frame's spread, shorter than the 3 s between DDS discovery announcements,
+/// which repeat one writer's sequence number and so one frame key.
+pub const FRAME_GAP_NS: i64 = 1_000_000_000;
+
 /// Adds journeys up by frame; a frame is let go once nothing joined it for
-/// the settling time.
+/// the settling time, on the clock journeys settle by (their newest row).
 pub struct Frames {
     settle_ns: i64,
     open: HashMap<Frame, FrameRow>,
@@ -554,7 +576,9 @@ impl Frames {
 
     pub fn add(&mut self, j: &Journey) {
         let Some(frame) = &j.frame else { return };
-        let t = j.start().unwrap_or(j.updated);
+        // The clock the joiner lets journeys go by: a frame's slowest packet
+        // is let go last, so the frame waits for it on that clock.
+        let t = j.updated;
         self.now = self.now.max(t);
         let f = self.open.entry(frame.clone()).or_insert_with(|| FrameRow {
             frame: frame.clone(),
@@ -594,7 +618,7 @@ impl Frames {
     }
 
     pub fn poll(&mut self, out: &mut Vec<FrameRow>) {
-        let cut = self.now - self.settle_ns;
+        let cut = self.now.saturating_sub(self.settle_ns);
         self.release(|f| f.updated < cut, out);
     }
 

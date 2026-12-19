@@ -15,6 +15,9 @@
 //!                       default 127.0.0.1:55610 for the DU, 127.0.0.1:55611
 //!                       for the CU; `off` switches the trace tap off). Each
 //!                       run keeps them in <run>/ran-<node>/trace.rtr
+//!   TRACE_JOIN_ADDR     trace-join's host[:port] (port 55620): the DU's PDU
+//!                       rows, or the CU-UP's PDCP records, also go there,
+//!                       best effort, for the live join (optional)
 //!   PTP_DEVICE          PHC for ptp.reliable, e.g. /dev/ptp0 (optional)
 //!   RAN_RAW_REPORTS     keep every report in <run>/ran-<node>/reports.jsonl (default 1)
 //!   RAN_LOGGING         send every report to the logging service (default 1;
@@ -88,11 +91,17 @@ fn main() -> std::io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let trace_addr = env("RAN_TRACE_ADDR").unwrap_or_else(|| node.default_trace_addr().into());
     if !matches!(trace_addr.as_str(), "off" | "0" | "false" | "no") {
+        let join_addr = env("TRACE_JOIN_ADDR");
+        let source = format!("{}-{}", node.as_str(), hostname());
         let tap = ran_collector::trace::TraceTap::spawn(
             &trace_addr,
             node == RanNode::Du,
+            join_addr.as_deref().map(|a| (a, source.as_str())),
             Arc::clone(&stop),
         )?;
+        if let Some(a) = &join_addr {
+            eprintln!("[ran-collector] trace rows also to trace-join at {a}");
+        }
         eprintln!("[ran-collector] trace records on udp {}", tap.local_addr());
         cfg.trace = Some(tap);
     }
@@ -142,8 +151,8 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-/// This machine's name, for the stable node id the admin addresses.
-#[cfg(feature = "admin")]
+/// This machine's name, for the stable node id the admin addresses and the
+/// trace rows' source.
 fn hostname() -> String {
     std::fs::read_to_string("/etc/hostname")
         .ok()

@@ -133,8 +133,13 @@ How a row is built:
 | `harq_retx` | HARQ retransmissions its TBs needed |
 | `first_sfn`, `first_slot`, `last_sfn`, `last_slot` | The slot of its first TB's first transmission, and of the transmission that completed it |
 
-The status adds `trace_pdus` and `trace_pdus_incomplete`. The rows are not yet
-sent to the infra host: a joiner (`trace-join`) will take them.
+The status adds `trace_pdus` and `trace_pdus_incomplete`.
+
+**To trace-join.** With `TRACE_JOIN_ADDR` set (`host[:port]`, port 55620),
+each run's rows also go to [trace-join](../trace-join/README.md) as they are
+made, best effort: the DU's PDU rows, and the CU's PDCP records, one row each
+(`src/pdcp.rs`, columns `t_ns,t_rx_ns,dir,drb,sn_bits,count,sdu_len,fp,discarded`).
+The lab's compose sets it to the infra host.
 
 ## Run
 

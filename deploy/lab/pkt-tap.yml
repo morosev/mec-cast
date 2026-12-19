@@ -42,6 +42,10 @@ services:
       # control plane, record into RUN_ID from the start.
       ADMIN_URL: ${ADMIN_URL-ws://${INFRA_HOST:?set INFRA_HOST}:8099/ws/node}
       RUN_ID: ${RUN_ID:-}
+      # trace-join on the infra host (ran/trace-join): the run's trace rows
+      # also go there, best effort, for the live path delays. `-`: empty
+      # sends nothing.
+      TRACE_JOIN_ADDR: ${TRACE_JOIN_ADDR-${INFRA_HOST:?set INFRA_HOST}}
       RUNS_DIR: /runs
       ZONE: ${ZONE:-}
       # The host PHC, mapped onto /dev/ptp0 below: the `ptp` column.
