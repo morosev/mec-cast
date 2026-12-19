@@ -135,6 +135,7 @@ How a row is built:
 | `tbs`, `prbs`, `mcs_min` | Its TBs, their PRBs (shared with other PDUs in the same TBs), the lowest MCS |
 | `harq_retx` | HARQ retransmissions its TBs needed |
 | `first_sfn`, `first_slot`, `last_sfn`, `last_slot` | The slot of its first TB's first transmission, and of the transmission that completed it |
+| `phy_decode_ns`, `ldpc_iters_max` | Uplink, from the PHY's `PUSCH_PHY` records of the transmissions that carried it: the slowest decode, and the most LDPC iterations. Empty without the `phy` layer |
 
 The status adds `trace_pdus` and `trace_pdus_incomplete`.
 

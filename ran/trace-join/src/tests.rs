@@ -59,6 +59,8 @@ fn du(dir: u8, first_ms: i64, done_ms: i64, sn: u32) -> PduSummary {
         mcs_min: Some(6),
         first_slot: None,
         last_slot: None,
+        phy_decode_ns: None,
+        ldpc_iters_max: None,
     }
 }
 

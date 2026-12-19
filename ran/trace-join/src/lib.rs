@@ -292,7 +292,7 @@ impl Journey {
 
 pub const JOURNEY_HEADER: &str = "fp,dir,frame,env_seq,ip_len,t_app,t_ue,t_du_first,t_du_done,\
 t_f1u,t_cu_rx,t_cu_out,t_n3,t_n6,t_du_sched,t_du_ack,drb,pdcp_sn,rnti,tbs,prbs,harq_retx,\
-rlc_retx,mcs_min,discarded";
+rlc_retx,mcs_min,discarded,phy_decode_ns,ldpc_iters_max";
 
 fn opt<T: std::fmt::Display>(v: Option<T>) -> String {
     v.map(|x| x.to_string()).unwrap_or_default()
@@ -317,7 +317,7 @@ impl Journey {
         let ack = du.filter(|d| d.dir == 1).and_then(|d| d.t_done_ns);
         let _ = write!(
             s,
-            ",{},{},{},{},{},{},{},{},{},{},{}",
+            ",{},{},{},{},{},{},{},{},{},{},{},{},{}",
             opt(du.and_then(|d| d.t_sched_ns)),
             opt(ack),
             opt(self.drb),
@@ -329,6 +329,8 @@ impl Journey {
             opt(du.map(|d| d.rlc_retx)),
             opt(du.and_then(|d| d.mcs_min)),
             u8::from(self.discarded),
+            opt(du.and_then(|d| d.phy_decode_ns)),
+            opt(du.and_then(|d| d.ldpc_iters_max)),
         );
         s
     }

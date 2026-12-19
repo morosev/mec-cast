@@ -25,6 +25,7 @@ const UL_GRANT: u16 = 4;
 const DL_GRANT: u16 = 3;
 const CRC: u16 = 6;
 const HARQ_ACK: u16 = 7;
+const PUSCH_PHY: u16 = 17;
 
 /// How long after its last segment a complete PDU waits for its TBs'
 /// outcome before it is written: a CRC comes before the uplink SDU it
@@ -42,7 +43,7 @@ const BEARER_WAIT_NS: i64 = 2_000_000_000;
 
 pub const CSV_HEADER: &str = "t_first_ns,t_last_ns,t_sched_ns,t_done_ns,dir,cell,ue,rnti,drb,lcid,\
 rlc_sn,pdcp_hdr,complete,len,segments,rlc_retx,tbs,prbs,harq_retx,mcs_min,\
-first_sfn,first_slot,last_sfn,last_slot";
+first_sfn,first_slot,last_sfn,last_slot,phy_decode_ns,ldpc_iters_max";
 
 #[derive(Clone, Copy, Debug)]
 struct Bearer {
@@ -79,6 +80,14 @@ struct Grant {
     mu: u8,
     prb_len: u16,
     mcs: u8,
+}
+
+/// The upper PHY's decoding of one PUSCH (`PUSCH_PHY`).
+#[derive(Clone, Copy, Debug)]
+struct Phy {
+    t_ns: i64,
+    decode_ns: Option<i64>,
+    ldpc_iters_max: u8,
 }
 
 /// The outcome of one transmission: a CRC or a HARQ-ACK bit, and when.
@@ -186,6 +195,10 @@ pub struct PduSummary {
     pub mcs_min: Option<u8>,
     pub first_slot: Option<(u16, u8)>,
     pub last_slot: Option<(u16, u8)>,
+    /// Uplink: the slowest PUSCH decode among its TBs' successful
+    /// transmissions (`PUSCH_PHY`), and the most LDPC iterations.
+    pub phy_decode_ns: Option<i64>,
+    pub ldpc_iters_max: Option<u8>,
 }
 
 fn opt<T: std::fmt::Display>(v: Option<T>) -> String {
@@ -199,7 +212,7 @@ impl PduSummary {
         let (ls, lsl) = self.last_slot.unzip();
         let _ = write!(
             s,
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             self.t_first_ns,
             self.t_last_ns,
             opt(self.t_sched_ns),
@@ -226,6 +239,8 @@ impl PduSummary {
             opt(fsl),
             opt(ls),
             opt(lsl),
+            opt(self.phy_decode_ns),
+            opt(self.ldpc_iters_max),
         );
         s
     }
@@ -271,6 +286,8 @@ impl PduSummary {
             mcs_min: o(f[19]),
             first_slot: slot(f[20], f[21]),
             last_slot: slot(f[22], f[23]),
+            phy_decode_ns: f.get(24).and_then(|v| o(v)),
+            ldpc_iters_max: f.get(25).and_then(|v| o(v)),
         })
     }
 }
@@ -345,6 +362,8 @@ pub struct Reassembler {
     /// Each HARQ process's recent grants, oldest first.
     history: HashMap<(u8, u8, u16, u8), VecDeque<TbKey>>,
     outcomes: HashMap<TbKey, Outcome>,
+    /// `PUSCH_PHY` by RNTI, HARQ id and slot: the PHY knows no cell.
+    phy: HashMap<(u16, u8, u32), Phy>,
     open: HashMap<PduKey, Pdu>,
     /// MAC_SDU records waiting for their bearer, whole.
     waiting: VecDeque<(u16, u8, i64, Vec<u8>)>,
@@ -446,6 +465,17 @@ impl Reassembler {
                     Outcome {
                         ok: b[23] == 1,
                         t_ns: r.t_ns,
+                    },
+                );
+            }
+            PUSCH_PHY => {
+                let t_start = i64::from_le_bytes(b[40..48].try_into().unwrap());
+                self.phy.insert(
+                    (u16_at(b, 20), b[22], abs_slot(u16_at(b, 16), b[18], b[19])),
+                    Phy {
+                        t_ns: r.t_ns,
+                        decode_ns: (t_start != 0).then(|| r.t_ns - t_start),
+                        ldpc_iters_max: b[30],
                     },
                 );
             }
@@ -561,6 +591,7 @@ impl Reassembler {
             let keep = now - KEEP_NS;
             self.grants.retain(|_, g| g.t_ns >= keep);
             self.outcomes.retain(|_, o| o.t_ns >= keep);
+            self.phy.retain(|_, p| p.t_ns >= keep);
             let grants = &self.grants;
             self.history.retain(|_, h| {
                 while h.front().is_some_and(|k| !grants.contains_key(k)) {
@@ -640,7 +671,14 @@ impl Reassembler {
         let mut first_slot: Option<(u32, i64, u8)> = None;
         let mut last_slot: Option<(u32, i64, u8)> = None;
         let (mut prbs, mut harq_retx, mut mcs_min, mut all_done) = (0u32, 0u32, None::<u8>, true);
+        let (mut phy_decode, mut ldpc_max) = (None::<i64>, None::<u8>);
         for tb in &p.tbs {
+            if let Some(ph) = self.phy.get(&(tb.rnti, tb.harq, tb.slot)) {
+                if let Some(d) = ph.decode_ns {
+                    phy_decode = Some(phy_decode.map_or(d, |m| m.max(d)));
+                }
+                ldpc_max = Some(ldpc_max.map_or(ph.ldpc_iters_max, |m| m.max(ph.ldpc_iters_max)));
+            }
             let (start, retx, outcome) = self.tb_chain(*tb);
             harq_retx += retx;
             if let Some(g) = self.grants.get(tb) {
@@ -713,6 +751,8 @@ impl Reassembler {
             mcs_min,
             first_slot: first_slot.map(to_sfn),
             last_slot: last_slot.map(to_sfn),
+            phy_decode_ns: phy_decode,
+            ldpc_iters_max: ldpc_max,
         }
     }
 
@@ -959,6 +999,24 @@ mod tests {
         )
     }
 
+    /// A PUSCH_PHY whose processing started at `start_ms`.
+    fn phy(ms: i64, slot: u32, harq: u32, iters_max: u32, start_ms: i64) -> Vec<u8> {
+        let mut b = rec(
+            PUSCH_PHY,
+            ms * MS,
+            &[
+                ("sfn", slot / 10),
+                ("slot", slot % 10),
+                ("rnti", 0x4601),
+                ("harq_id", harq),
+                ("ldpc_iters_max", iters_max),
+            ],
+        );
+        let at = field_offset(PUSCH_PHY, "t_start_ns").unwrap();
+        b[at..at + 8].copy_from_slice(&(start_ms * MS).to_le_bytes());
+        b
+    }
+
     #[test]
     fn an_uplink_pdu_in_two_tbs_one_retransmitted() {
         let mut re = Reassembler::new();
@@ -969,6 +1027,7 @@ mod tests {
             &[
                 bearer(),
                 grant(UL_GRANT, 10, 104, 3, 1, 0, 4),
+                phy(15, 104, 3, 3, 14),
                 outcome(CRC, 15, 104, 3, 1),
                 sdu(
                     15,
@@ -979,8 +1038,10 @@ mod tests {
                     &[0x90, 0x11, 0x89, 0x80, 0x11, 0x89, 0x45],
                 ),
                 grant(UL_GRANT, 11, 105, 4, 1, 0, 4),
+                phy(16, 105, 4, 9, 15),
                 outcome(CRC, 16, 105, 4, 0),
                 grant(UL_GRANT, 20, 113, 4, 0, 1, 4),
+                phy(24, 113, 4, 5, 22),
                 outcome(CRC, 24, 113, 4, 1),
                 sdu(24, 113, 4, 0, 55, &[0xa0, 0x11, 0x89, 0x00, 0x64]),
                 // Time passes: the PDU is let go.
@@ -1001,6 +1062,10 @@ mod tests {
         assert_eq!(r.t_done_ns, Some(24 * MS), "the segment that completed it");
         assert_eq!(r.first_slot, Some((10, 4)));
         assert_eq!(r.last_slot, Some((11, 3)));
+        // The TBs that carried it: 1 ms and 2 ms to decode; the failed
+        // attempt's 9 iterations are not among them.
+        assert_eq!((r.phy_decode_ns, r.ldpc_iters_max), (Some(2 * MS), Some(5)));
+        assert_eq!(PduSummary::parse(&r.csv()).as_ref(), Some(r));
         assert_eq!(re.stats, PduStats::default());
     }
 
