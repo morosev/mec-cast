@@ -102,6 +102,19 @@ class TestSilentFailures:
         client.streaming_since -= 30.0  # now it has been streaming a while
         assert "WF_NO_PEER" in codes(registry, make_run())
 
+    def test_the_no_peer_remedy_names_the_middleware_the_nodes_run(self):
+        for params, says, not_says in (
+            ({"middleware": "dds", "transport": "udp"}, "Discovery Server", "Zenoh"),
+            ({"middleware": "zenoh", "transport": "tcp"}, "Zenoh router", "Discovery"),
+        ):
+            registry = Registry()
+            join(registry, NodeType.CLIENT, "ue01", streaming=True, params=params)
+            join(registry, NodeType.EDGE, "mec01", subscribed=True, peers=[], params=params)
+            registry.get("client-ue01-0").streaming_since -= 30.0
+            found = [f for f in diagnose(registry, make_run()) if f.code == "WF_NO_PEER"]
+            assert found, params
+            assert says in found[0].remedy and not_says not in found[0].remedy, found[0].remedy
+
     def test_frames_leaving_but_not_arriving_is_detected(self):
         registry = Registry()
         join(registry, NodeType.CLIENT, "ue01", streaming=True, counters={"frames_published": 100})

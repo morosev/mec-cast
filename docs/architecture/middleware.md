@@ -148,5 +148,6 @@ profile in effect.
 | `WF_TRANSPORT_MISMATCH` | one host deployed with other variables | the same `MIDDLEWARE` and `MIDDLEWARE_LINK` everywhere; recreate the odd container |
 | DDS: `WF_NO_PEER`, and the UE sends nothing to 11811 (`tcpdump udp port 11811`); its participant binds UDP 7400 | the generated profile is not read, so the participant uses multicast discovery, which does not cross the hosts' networks | the image's entrypoint must export `FASTRTPS_DEFAULT_PROFILES_FILE` (Fast DDS 2.x); rebuild an image older than that |
 | DDS: the edge receives nothing, discovery looks fine | firewall on the RTPS data ports, or the UE not routable from the edge | open UDP 7400+ (or TCP 7410); check `ping <UE address>` from the edge |
+| DDS: `WF_NO_PEER`; the node's log at start says `All whitelist interfaces were filtered out` | the interface `DDS_INTERFACES` names was down when the node started: Fast DDS drops it, creates no reader, and does not retry | bring the interface up, then restart the node |
 | DDS: data flows, but over the management LAN | `DDS_INTERFACES` unset on a multi-homed host | set it to the 5G interface (UE) and the N6 address (edge) |
 | Zenoh QUIC: the router dies at start | TLS material missing | `bash scripts/gen-dev-tls.sh`, or lab certificates in `deploy/docker/zenoh/tls/` |

@@ -296,6 +296,30 @@ def ric_script(params: dict) -> str:
     return "flexric.sh" if params.get("adapter") == "flexric" else "oran-sc-ric.sh"
 
 
+def _centre(middleware: str | None) -> str:
+    """What the client and the edge meet through, by middleware (ADR-0013)."""
+    if middleware and middleware.startswith("dds"):
+        return "DDS Discovery Server"
+    return "Zenoh router"
+
+
+def _no_peer_remedy(middleware: str | None) -> str:
+    """WF_NO_PEER's remedy for the middleware the nodes run."""
+    if middleware and middleware.startswith("dds"):
+        return (
+            "The client and edge are not meeting through the DDS Discovery Server. Check "
+            "it is reachable from the UE at <MIDDLEWARE_HOST>:11811, and that "
+            "DDS_INTERFACES names an interface that was up when each node started: Fast "
+            "DDS drops one that is down (the node logs 'All whitelist interfaces were "
+            "filtered out') and never receives. Restart that node once it is up."
+        )
+    return (
+        "The client and edge are not meeting on the Zenoh router. Check the router is "
+        "reachable from the UE at tcp/<MIDDLEWARE_HOST>:7448 (quic 7449 with "
+        "MIDDLEWARE_LINK=quic), and that MIDDLEWARE_HOST names the edge's host."
+    )
+
+
 def diagnose(
     registry: Registry,
     run: Run | None,
@@ -710,9 +734,7 @@ def diagnose(
                         f"{client.node_id} -> {edge.node_id}",
                         f"Client {client.node_id} is publishing but {edge.node_id} sees no "
                         "publisher on the cloud topic.",
-                        "The client and edge are not meeting on the Zenoh router. Check the "
-                        "router is reachable from the UE at udp/<edge>:7447?rel=1 and that "
-                        "ZENOH_CONFIG_OVERRIDE names the right host.",
+                        _no_peer_remedy(middleware_of(client.params) or middleware_of(edge.params)),
                         zone=zone_of(client),
                     )
                 )
@@ -728,8 +750,9 @@ def diagnose(
                         f"{client.node_id} -> {edge.node_id}",
                         f"{client.node_id} is publishing but {edge.node_id}'s frame count is "
                         "not moving.",
-                        "Frames are leaving the client and not arriving. Check the Zenoh "
-                        "router and, if netem is active, whether the offered load exceeds "
+                        "Frames are leaving the client and not arriving. Check the "
+                        + _centre(middleware_of(client.params) or middleware_of(edge.params))
+                        + " and, if netem is active, whether the offered load exceeds "
                         "what the impaired link can carry.",
                         zone=zone_of(client),
                     )
