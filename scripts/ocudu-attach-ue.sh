@@ -184,17 +184,24 @@ fi
 
 # --- 1. the host ------------------------------------------------------------
 modprobe sctp
-if ! host_has_n6; then
+# Ask Docker whether the core runs: after a reboot its bridge is back, with
+# 10.53.1.1 on it, while the container stays exited.
+core_runs() { [ "$(docker inspect -f '{{.State.Running}}' "$CORE_CONTAINER" 2>/dev/null)" = true ]; }
+if ! core_runs || ! host_has_n6; then
   echo "==> starting the Open5GS core ($OCUDU_DOCKER)"
   (cd "$OCUDU_DOCKER" && docker compose up -d 5gc)
-  for _ in $(seq 1 30); do host_has_n6 && break; sleep 1; done
-  host_has_n6 || { echo "ERROR: the core's bridge 10.53.1.1 never came up." >&2; exit 1; }
+  for _ in $(seq 1 30); do core_runs && host_has_n6 && break; sleep 1; done
+  core_runs && host_has_n6 || { echo "ERROR: the core did not come up: docker logs $CORE_CONTAINER" >&2; exit 1; }
 fi
 [ -n "$(ip route show 10.45.0.0/16)" ] || ip route add 10.45.0.0/16 via 10.53.1.2   # downlink return path
 
 # The bridge is up seconds before the AMF listens, and a CU that starts in
 # between is refused on N2. The core's log says when it listens.
-amf_listens() { docker logs "$CORE_CONTAINER" 2>&1 | grep -c 'ngap_server()' >/dev/null; }
+# Only the log since the container last started: a stopped one keeps the old.
+amf_listens() {
+  docker logs --since "$(docker inspect -f '{{.State.StartedAt}}' "$CORE_CONTAINER")" \
+    "$CORE_CONTAINER" 2>&1 | grep -c 'ngap_server()' >/dev/null
+}
 if docker inspect "$CORE_CONTAINER" >/dev/null 2>&1; then
   if ! amf_listens; then
     printf "==> waiting for the AMF"
