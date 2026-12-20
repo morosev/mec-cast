@@ -154,6 +154,8 @@ services:
           -p lidar_count:=${LIDAR_INSTANCES:-1} \
           -p render_count:=${RENDER_INSTANCES:-0} \
           -p sink:=${RENDER_SINK:-null} \
+          -p web_port:=${RENDER_PORT:-9876} \
+          -p grpc_port:=${RENDER_GRPC_PORT:-9877} \
           -p num_points:=${NUM_POINTS:-5000} \
           -p rate_hz:=${RATE_HZ:-10.0} \
           -p seed:=${SEED:-42} \
@@ -182,6 +184,14 @@ services:
       ADMIN_AUTOSTART: "false"
       ZONE: ${ZONE:-}
       PTP_DEVICE: ""
+    # RENDER=1 RENDER_SINK=rerun: the renderer's viewer, as render.yml
+    # publishes it. Both the page's port and the stream's, since the page runs
+    # in the operator's browser and connects back to the stream; instance j
+    # serves RENDER_PORT+2j and RENDER_GRPC_PORT+2j. The viewer is a display on
+    # the management plane: what it draws came down the 5G link to the
+    # renderer. In the lima VM, lima forwards both to the Mac's localhost.
+    ports:
+      - "${RENDER_PORT:-9876}-${RENDER_PORT_LAST:-9883}:${RENDER_PORT:-9876}-${RENDER_PORT_LAST:-9883}"
     volumes:
       - ../../runs:/runs
       - ../docker/zenoh/tls:/zenoh/tls:ro

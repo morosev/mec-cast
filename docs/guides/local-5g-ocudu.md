@@ -639,6 +639,21 @@ renderer in the UE container takes it (`RENDER_SINK`, default `null`):
 make up-local-5g MIDDLEWARE=dds RAN=1 TRACE=1 RENDER=1
 ```
 
+The renderer measures and draws nothing by default. `RENDER_SINK=rerun`
+draws the clouds that came back, in a rerun viewer the client container
+serves on ports 9876 (the page) and 9877 (the stream):
+
+```bash
+RENDER_SINK=rerun make up-local-5g MIDDLEWARE=dds RENDER=1
+```
+
+Once a run starts, the client's log gives both routes
+(`docker logs mec5g-lidar-client-1 2>&1 | grep -A2 'render recording run'`):
+`make view` for the native viewer, or the `http://localhost:9876/?url=…`
+page in a browser. In a lima VM, lima forwards both ports to the Mac, so run
+`make view` or open the page on the Mac. The viewer's own stream crosses the
+compose bridge; what it draws came down the 5G link.
+
 A 20 s run so (5000 points at 5 Hz) followed 99 downlink frames of about 31
 packets each, every packet from N6 to the UE tap. Per packet, downlink p50:
 

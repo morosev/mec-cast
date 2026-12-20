@@ -369,6 +369,11 @@ up-local-5g: build-ros2 ## Pipeline over a local OCUDU + srsUE + Open5GS link (U
 	$(if $(RENDER),RENDER_INSTANCES=$(RENDER) PUBLISH_RESULT=1) $(COMPOSE_5G) --profile $(MIDDLEWARE) $(if $(RAN),--profile ran) $(if $(TRACE),--profile trace) up -d --build
 	@echo "admin page: http://localhost:8099/admin   (the UE appears once it is attached)"
 	@echo "  next: make attach-local-5g   (starts the CU, the DU and srsUE, then routes the UE)"
+	@if [ -n "$(RENDER)" ] && [ "$${RENDER_SINK:-null}" = rerun ]; then \
+	  echo "  viewer: once a run starts, make view (native), or the URL the client logs:"; \
+	  echo "    docker logs mec5g-lidar-client-1 2>&1 | grep -A2 'render recording run'"; \
+	  echo "    in a lima VM, run either on the Mac: lima forwards both ports to its localhost"; \
+	fi
 
 # Brings the radio up behind the UE container: host setup, ue1 -> the client's
 # netns, the CU, the DU, then srsUE (root tmux sessions `cu`, `du`, `srsue`),
@@ -422,9 +427,10 @@ view: ## Watch the live point cloud in the native rerun viewer (UE only)
 	  echo "  uv venv --python '>=3.10' ~/.rrviewer && uv pip install --python ~/.rrviewer/bin/python 'rerun-sdk==0.36.3'"; \
 	  echo "  Match the SDK pinned in deploy/docker/ros.Dockerfile (>=0.36,<0.37)."; \
 	  exit 1; }
-	@$(COMPOSE_RENDER) ps --services --filter status=running 2>/dev/null | grep -qx render || { \
-	  echo "ERROR: no renderer is running, so there is no stream to attach to."; \
+	@nc -z localhost $(RENDER_GRPC_PORT) 2>/dev/null || { \
+	  echo "ERROR: nothing serves a stream on localhost:$(RENDER_GRPC_PORT), so there is nothing to attach to."; \
 	  echo "  RUN_ID=\$$(uuidgen) RENDER_SINK=rerun NETEM_LOSS=0% make up-render"; \
+	  echo "  or on the 5G testbed: make up-local-5g RENDER=1 RENDER_SINK=rerun ..., then start a run"; \
 	  exit 1; }
 	@echo "attaching to rerun+http://localhost:$(RENDER_GRPC_PORT)/proxy"
 	@echo "  (a native window on macOS; via WSLg or your X server on Linux; Ctrl-C here closes it)"
