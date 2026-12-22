@@ -2,15 +2,25 @@
 """Draw the DU's PRB x slot grid from tbs.csv, as an SVG.
 
     python3 tools/ran_grid.py runs/<run_id>/trace-join/tbs.csv --at 12.5 --slots 200 --out grid.svg
+    python3 tools/ran_grid.py runs/<run_id>/trace-join/tbs.csv --colour frame --out frames.svg
 
 `tbs.csv` comes from the offline trace-join, or `ran-collector tbs`
 (ran/collector/README.md). Each transmission is a box: its slot across, its
-PRBs up, uplink above and downlink below. The colour says what happened:
+PRBs up, uplink above and downlink below. By default the colour says what
+happened (`--colour outcome`):
 
 - new data, decoded or acknowledged;
 - a HARQ retransmission that got through;
 - a transmission that failed (CRC KO or NACK);
 - no outcome in the trace.
+
+With `--colour frame` it says which application frame (point cloud, video
+frame) the transmission carried, from the columns only trace-join adds. The
+colours repeat, so they only tell neighbours apart: the number above a frame's
+first box names it, its `env_seq` where it has one. A frame and the result
+sent back for it share both. A box that carried several frames is split, the
+oldest at the left; the split is not to scale. A red outline is a failed
+transmission; grey carried no known frame.
 
 A box's label is its MCS and, where the trace has them, its RNTI's last hex
 digit when the window holds more than one UE. `--at` is seconds after the
@@ -38,6 +48,25 @@ LEGEND = [
     ("fail", "failed (CRC KO / NACK)"),
     ("none", "no outcome traced"),
 ]
+FRAME_COLOURS = ["#2a78d6", "#1baf7a", "#eda100", "#4a3aa7"]
+FRAME_LEGEND = [
+    ("none", "no known frame"),
+    ("fail", "red outline: failed"),
+]
+
+
+def frames(r: dict) -> list[str]:
+    """The frames a row carried, by the name to show: the `env_seq`s, or for
+    frames without one (video) the frame's last part, its RTP timestamp."""
+    ids, seqs = r["frame"].split(), r["env_seq"].split()
+    return seqs if len(seqs) == len(ids) else [i.rsplit(":", 1)[-1] for i in ids]
+
+
+def frame_colours(rows: list[dict]) -> dict[str, str]:
+    """Each frame's colour, by its first appearance in the whole file, so that
+    it keeps it in every window."""
+    order = dict.fromkeys(f for r in rows for f in frames(r))
+    return {f: FRAME_COLOURS[i % len(FRAME_COLOURS)] for i, f in enumerate(order)}
 
 
 def load(path: Path) -> list[dict]:
@@ -82,8 +111,9 @@ def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;")
 
 
-def svg(rows: list[dict], n_slots: int, title: str) -> str:
-    """Two panels, uplink over downlink; PRBs up, slots across."""
+def svg(rows: list[dict], n_slots: int, title: str, by_frame: dict[str, str] | None = None) -> str:
+    """Two panels, uplink over downlink; PRBs up, slots across. `by_frame`:
+    `frame_colours`' answer, to colour by frame instead of by outcome."""
     if not rows:
         return '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="40"><text x="10" y="25">no transmissions in the window</text></svg>'
     start = min(r["abs_slot"] for r in rows)
@@ -113,6 +143,7 @@ def svg(rows: list[dict], n_slots: int, title: str) -> str:
         )
         out.append(f'<text x="{left - 4}" y="{y0 + panel_h:.1f}" text-anchor="end">0</text>')
         out.append(f'<text x="{left - 4}" y="{y0 + 8:.1f}" text-anchor="end">{nprb}</text>')
+        named, label_end = set(), 0.0
         for r in rows:
             if r["dir"] != d:
                 continue
@@ -125,10 +156,30 @@ def svg(rows: list[dict], n_slots: int, title: str) -> str:
                 f'PRB {ps}+{pl} MCS {r["mcs"]} TBS {r["tbs"]} retx {r["nof_retx"]} '
                 f'ok {r["ok"] or "?"} SDUs {r["sdus"]} ({r["sdu_bytes"]} B)'
             )
-            out.append(
-                f'<rect x="{x + 0.5:.1f}" y="{y:.1f}" width="{cell_w - 1}" height="{h:.1f}" '
-                f'fill="{COLOURS[kind(r)]}"><title>{esc(tip)}</title></rect>'
-            )
+            carried = frames(r) if by_frame else []
+            if by_frame:
+                tip += f' frame {", ".join(carried) or "?"}'
+                fills = [by_frame[f] for f in carried] or [COLOURS["none"]]
+            else:
+                fills = [COLOURS[kind(r)]]
+            w = (cell_w - 1) / len(fills)
+            for i, fill in enumerate(fills):
+                out.append(
+                    f'<rect x="{x + 0.5 + i * w:.1f}" y="{y:.1f}" width="{w:g}" height="{h:.1f}" '
+                    f'fill="{fill}"><title>{esc(tip)}</title></rect>'
+                )
+            if by_frame and kind(r) == "fail":
+                out.append(
+                    f'<rect x="{x + 1:.1f}" y="{y + 0.5:.1f}" width="{cell_w - 2}" '
+                    f'height="{max(h - 1, 0.5):.1f}" fill="none" stroke="{COLOURS["fail"]}" '
+                    'stroke-width="1.5" pointer-events="none"/>'
+                )
+            for f in carried:
+                # Named where it starts, unless the last name is in the way.
+                if f not in named and x >= label_end:
+                    out.append(f'<text x="{x + 0.5:.1f}" y="{y0 - 4:.1f}" font-size="8">{esc(f)}</text>')
+                    label_end = x + 5 * len(f) + 4
+                    named.add(f)
             if h >= 12:
                 label = r["mcs"] + (f'/{int(r["rnti"]) & 0xF:x}' if multi_ue else "")
                 out.append(
@@ -144,8 +195,17 @@ def svg(rows: list[dict], n_slots: int, title: str) -> str:
         out.append(f'<line x1="{x}" y1="{top}" x2="{x}" y2="{ty - 10}" stroke="#eee" stroke-width="0.5"/>')
         out.append(f'<text x="{x}" y="{ty}" text-anchor="middle" font-size="8">{label}</text>')
     lx = left
-    for k, text in LEGEND:
-        out.append(f'<rect x="{lx}" y="{ty + 14}" width="10" height="10" fill="{COLOURS[k]}"/>')
+    if by_frame:
+        text = "number above a box: that frame's first box here; colours repeat"
+        out.append(f'<text x="{lx}" y="{ty + 23}">{text}</text>')
+        lx += 30 + 5 * len(text)
+    for k, text in FRAME_LEGEND if by_frame else LEGEND:
+        paint = (
+            f'fill="none" stroke="{COLOURS[k]}" stroke-width="1.5"'
+            if by_frame and k == "fail"
+            else f'fill="{COLOURS[k]}"'
+        )
+        out.append(f'<rect x="{lx}" y="{ty + 14}" width="10" height="10" {paint}/>')
         out.append(f'<text x="{lx + 14}" y="{ty + 23}">{text}</text>')
         lx += 30 + 6 * len(text)
     out.append("</svg>")
@@ -158,14 +218,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--at", type=float, default=0.0, help="seconds after the first grant (0)")
     ap.add_argument("--slots", type=int, default=200, help="slots across (200)")
     ap.add_argument("--out", type=Path, default=Path("grid.svg"))
+    ap.add_argument(
+        "--colour",
+        choices=("outcome", "frame"),
+        default="outcome",
+        help="what a box's colour says: what happened (default), or the frame it carried",
+    )
     a = ap.parse_args(argv)
-    rows = window(load(a.tbs_csv), a.at, a.slots)
+    every = load(a.tbs_csv)
+    by_frame = None
+    if a.colour == "frame":
+        if every and "frame" not in every[0]:
+            ap.error(f"{a.tbs_csv} has no frame column: write it with trace-join (offline)")
+        by_frame = frame_colours(every)
+        if not by_frame:
+            ap.error(f"{a.tbs_csv} names no frames: the run needs the packet taps and the CU's trace")
+    rows = window(every, a.at, a.slots)
     counts = {k: sum(kind(r) == k for r in rows) for k in COLOURS}
     title = (
         f"{a.tbs_csv.parent.parent.name or a.tbs_csv.name}: {len(rows)} transmissions in "
         f"{a.slots} slots from +{a.at:g} s"
     )
-    a.out.write_text(svg(rows, a.slots, title))
+    a.out.write_text(svg(rows, a.slots, title, by_frame))
     print(f"wrote {a.out}: {len(rows)} transmissions, {counts}")
     return 0
 

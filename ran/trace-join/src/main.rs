@@ -16,14 +16,14 @@
 //! `ran-cu/trace.rtr.zst`), joins them, and writes `RUN_DIR/trace-join/`:
 //! `journeys.csv` (one row per packet), `frames.csv` (per application frame)
 //! and `windows.csv` (each segment's percentiles per second); with a DU trace,
-//! `tbs.csv` (one row per transmission). Prints a summary.
+//! `tbs.csv` (one row per transmission, with the frames it carried). Prints a summary.
 
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use trace_join::{
-    input, path, quantile, Dir, Frames, Joiner, Journey, Stage, Windows, FRAME_GAP_NS,
+    input, path, quantile, tbs, Dir, Frames, Joiner, Journey, Stage, Windows, FRAME_GAP_NS,
     FRAME_HEADER, JOURNEY_HEADER, WINDOW_HEADER,
 };
 
@@ -163,11 +163,13 @@ fn main() -> io::Result<()> {
         w.csv()
     })?;
     if !tb_rows.is_empty() {
+        let carried = tbs::frames_of(&tb_rows, &journeys, &frame_rows);
+        let rows: Vec<_> = tb_rows.iter().zip(&carried).collect();
         write_csv(
             &out.join("tbs.csv"),
-            ran_collector::tbs::CSV_HEADER,
-            &tb_rows,
-            ran_collector::tbs::TbRow::csv,
+            &format!("{},{}", ran_collector::tbs::CSV_HEADER, tbs::FRAME_COLUMNS),
+            &rows,
+            |(tb, frames)| format!("{},{}", tb.csv(), frames.csv()),
         )?;
     }
 

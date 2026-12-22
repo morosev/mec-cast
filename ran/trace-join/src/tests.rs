@@ -61,6 +61,7 @@ fn du(dir: u8, first_ms: i64, done_ms: i64, sn: u32) -> PduSummary {
         last_slot: None,
         phy_decode_ns: None,
         ldpc_iters_max: None,
+        grants: Vec::new(),
     }
 }
 
@@ -345,4 +346,62 @@ fn a_ciphered_row_waits_until_its_window_has_passed() {
     j.tap(tap("ue", 1_200, Some(true), Encap::Ip, 0xd));
     j.poll(&mut out);
     assert_eq!(j.stats.tap_by_teid, 1);
+}
+
+#[test]
+fn a_transmission_names_the_frames_it_carried_and_so_do_its_harq_attempts() {
+    use ran_collector::tbs::TbRow;
+    let frame = |sn| Frame::Rtps {
+        writer: "0303".into(),
+        sn,
+    };
+    let tb = |t_ms: i64, harq_id: u8, new_data: bool| TbRow {
+        t_ns: t_ms * MS,
+        rnti: 0x4601,
+        harq_id,
+        new_data,
+        ..TbRow::default()
+    };
+    // HARQ 1 fails at 10 and gets through at 18; HARQ 2 holds the end of
+    // frame 7 and the start of 8; HARQ 1's next TB is nobody's.
+    let tbs = [
+        tb(10, 1, true),
+        tb(11, 2, true),
+        tb(18, 1, false),
+        tb(20, 1, true),
+    ];
+    let mut j = Joiner::new("ue", 0);
+    let mut packet = |fp, sn: u32, frame_sn, seq, grants: &[(u8, i64)]| {
+        let mut t = tap("ue", 1, Some(true), Encap::Ip, fp);
+        t.frame = Some(frame(frame_sn));
+        t.env_seq = seq;
+        j.tap(t);
+        j.pdcp(pdcp(Dir::Up, 30, 31, sn, fp));
+        let mut row = du(0, 11 + i64::from(sn), 25, sn);
+        row.grants = grants.iter().map(|&(h, ms)| (h, ms * MS)).collect();
+        j.du(row);
+    };
+    packet(0xa, 0, 7, Some(70), &[(1, 18)]);
+    // Without a seq of its own, as a frame's later packets are.
+    packet(0xb, 1, 7, None, &[(2, 11)]);
+    packet(0xc, 2, 8, Some(80), &[(2, 11)]);
+
+    let (mut journeys, mut rows) = (Vec::new(), Vec::new());
+    j.finish(&mut journeys);
+    let mut frames = Frames::new(FRAME_GAP_NS);
+    journeys.iter().for_each(|j| frames.add(j));
+    frames.finish(&mut rows);
+    let got: Vec<String> = tbs::frames_of(&tbs, &journeys, &rows)
+        .iter()
+        .map(tbs::TbFrames::csv)
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "rtps:0303:7,70",
+            "rtps:0303:7 rtps:0303:8,70 80",
+            "rtps:0303:7,70",
+            ","
+        ]
+    );
 }

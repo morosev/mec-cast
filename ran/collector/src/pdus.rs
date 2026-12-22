@@ -199,6 +199,9 @@ pub struct PduSummary {
     /// transmissions (`PUSCH_PHY`), and the most LDPC iterations.
     pub phy_decode_ns: Option<i64>,
     pub ldpc_iters_max: Option<u8>,
+    /// The grants of the TBs that carried it: HARQ id and time, which name a
+    /// row of `tbs.csv`. Not in the CSV, so empty in a parsed row.
+    pub grants: Vec<(u8, i64)>,
 }
 
 fn opt<T: std::fmt::Display>(v: Option<T>) -> String {
@@ -288,6 +291,7 @@ impl PduSummary {
             last_slot: slot(f[22], f[23]),
             phy_decode_ns: f.get(24).and_then(|v| o(v)),
             ldpc_iters_max: f.get(25).and_then(|v| o(v)),
+            grants: Vec::new(),
         })
     }
 }
@@ -672,6 +676,7 @@ impl Reassembler {
         let mut last_slot: Option<(u32, i64, u8)> = None;
         let (mut prbs, mut harq_retx, mut mcs_min, mut all_done) = (0u32, 0u32, None::<u8>, true);
         let (mut phy_decode, mut ldpc_max) = (None::<i64>, None::<u8>);
+        let mut grants = Vec::with_capacity(p.tbs.len());
         for tb in &p.tbs {
             if let Some(ph) = self.phy.get(&(tb.rnti, tb.harq, tb.slot)) {
                 if let Some(d) = ph.decode_ns {
@@ -683,6 +688,7 @@ impl Reassembler {
             harq_retx += retx;
             if let Some(g) = self.grants.get(tb) {
                 prbs += u32::from(g.prb_len);
+                grants.push((tb.harq, g.t_ns));
                 mcs_min = Some(mcs_min.map_or(g.mcs, |m| m.min(g.mcs)));
             }
             if let Some(s) = start {
@@ -753,6 +759,7 @@ impl Reassembler {
             last_slot: last_slot.map(to_sfn),
             phy_decode_ns: phy_decode,
             ldpc_iters_max: ldpc_max,
+            grants,
         }
     }
 
@@ -1065,7 +1072,13 @@ mod tests {
         // The TBs that carried it: 1 ms and 2 ms to decode; the failed
         // attempt's 9 iterations are not among them.
         assert_eq!((r.phy_decode_ns, r.ldpc_iters_max), (Some(2 * MS), Some(5)));
-        assert_eq!(PduSummary::parse(&r.csv()).as_ref(), Some(r));
+        // The grants of the attempts that got through; not in the CSV.
+        assert_eq!(r.grants, [(3, 10 * MS), (4, 20 * MS)]);
+        let written = PduSummary {
+            grants: Vec::new(),
+            ..r.clone()
+        };
+        assert_eq!(PduSummary::parse(&r.csv()), Some(written));
         assert_eq!(re.stats, PduStats::default());
     }
 
@@ -1145,7 +1158,8 @@ mod tests {
         );
         re.finish(&mut rows);
         assert_eq!(rows.len(), 2);
-        for r in rows {
+        for mut r in rows {
+            r.grants.clear();
             assert_eq!(PduSummary::parse(&r.csv()), Some(r));
         }
     }

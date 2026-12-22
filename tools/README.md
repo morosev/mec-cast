@@ -101,6 +101,7 @@ HARQ-ACKs matched. Standard library only. Tested in `ran/py/tests`.
 
 ```bash
 python3 tools/ran_grid.py runs/<run_id>/trace-join/tbs.csv --at 12.5 --slots 200 --out grid.svg
+python3 tools/ran_grid.py runs/<run_id>/trace-join/tbs.csv --colour frame --out frames.svg
 ```
 
 Draws `tbs.csv` (the offline trace-join writes it; see the
@@ -110,6 +111,15 @@ up, uplink over downlink. Each transmission is a box coloured by what happened
 with its MCS; hovering shows its slot, RNTI, HARQ id, TBS and SDUs. `--at` is
 seconds after the file's first grant. Slots count across the SFN's 10.24 s
 wrap. Standard library only. Tested in `ran/py/tests`.
+
+With `--colour frame` the colour is the application frame each transmission
+carried, so the picture shows how many slots and PRBs one point cloud took and
+where the next begins. The colours repeat; the number above a frame's first
+box names it (`env_seq`, or a video frame's RTP timestamp), and a cloud's
+result on the downlink has the same number and colour. A box that carried
+several frames is split, not to scale; a red outline is a failed transmission;
+grey carried no known frame. It needs the `frame` column, which only the
+offline trace-join writes.
 
 ## lidar_dataset.py — a recorded lidar dataset into the replay format
 

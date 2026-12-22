@@ -20,6 +20,7 @@
 
 pub mod input;
 pub mod live;
+pub mod tbs;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
