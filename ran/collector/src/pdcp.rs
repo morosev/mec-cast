@@ -5,8 +5,8 @@
 //! form on the wire to trace-join (`mec_cast_telemetry::rows`, kind `pdcp`).
 //!
 //! [`Bearers`] adds each row's F1-U TEID, from the `CU_BEARER` records before
-//! it: with the SN, it finds the PDU on a ciphered F1-U, where the packet taps
-//! see no fingerprint.
+//! it. With the SN, it finds the DU's row of the PDU, whichever UE's it is,
+//! and the PDU on a ciphered F1-U, where the packet taps see no fingerprint.
 
 use std::collections::HashMap;
 
@@ -58,7 +58,9 @@ impl Bearers {
         p.teid = self
             .teids
             .get(&(r.ue, p.drb))
-            .map(|&(ul, dl)| if p.dir == 0 { ul } else { dl });
+            .map(|&(ul, dl)| if p.dir == 0 { ul } else { dl })
+            // 0: the DU's tunnel was not known yet.
+            .filter(|teid| *teid != 0);
         Some(p)
     }
 

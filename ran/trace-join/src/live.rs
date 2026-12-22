@@ -403,6 +403,7 @@ fn summary_entry(run: &Run) -> Value {
             "frames": s.frames,
             "du_rows": j.du_rows,
             "du_joined": j.du_joined,
+            "du_no_teid": j.du_no_teid,
             "pdcp_rows": j.pdcp_rows,
             "tap_rows": j.tap_rows,
             "tap_no_fp": j.tap_no_fp,
@@ -470,6 +471,7 @@ pub fn counters(s: &RunStats, j: &crate::JoinStats) -> Value {
         "pdcp_rows": j.pdcp_rows,
         "du_rows": j.du_rows,
         "du_joined": j.du_joined,
+        "du_no_teid": j.du_no_teid,
     })
 }
 

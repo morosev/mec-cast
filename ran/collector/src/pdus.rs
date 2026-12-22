@@ -9,7 +9,8 @@
 //! and outcome (`CRC` uplink, `HARQ_ACK` downlink). The row's `pdcp_hdr` is
 //! the PDU's first three bytes, the PDCP header: with the CU-UP's `sn_bits`
 //! it gives the SN that joins the row to `PDCP_UL` or `PDCP_DL`, and through
-//! them to the packet's fingerprint.
+//! them to the packet's fingerprint. Each UE counts its own SNs, so the row
+//! also has its bearer's F1-U TEID, which the CU-UP's records have too.
 //!
 //! The collector keeps the rows in `ran-du/pdus.csv`; `ran-collector pdus
 //! FILE` derives them again from a `trace.rtr.zst`.
@@ -43,7 +44,7 @@ const BEARER_WAIT_NS: i64 = 2_000_000_000;
 
 pub const CSV_HEADER: &str = "t_first_ns,t_last_ns,t_sched_ns,t_done_ns,dir,cell,ue,rnti,drb,lcid,\
 rlc_sn,pdcp_hdr,complete,len,segments,rlc_retx,tbs,prbs,harq_retx,mcs_min,\
-first_sfn,first_slot,last_sfn,last_slot,phy_decode_ns,ldpc_iters_max";
+first_sfn,first_slot,last_sfn,last_slot,phy_decode_ns,ldpc_iters_max,teid";
 
 #[derive(Clone, Copy, Debug)]
 struct Bearer {
@@ -51,6 +52,8 @@ struct Bearer {
     /// OCUDU's rlc_mode: 0 TM, 1-3 UM, 4 AM.
     mode: u8,
     sn_bits: u8,
+    /// F1-U's, uplink (the CU-UP's) and downlink (the DU's); 0 if not known.
+    teids: [u32; 2],
 }
 
 /// A slot as a number that counts across frames: SFN × slots per frame + slot.
@@ -113,6 +116,7 @@ struct PduKey {
 struct Pdu {
     rnti: u16,
     drb: u8,
+    teid: Option<u32>,
     t_first: i64,
     t_last: i64,
     /// When its last missing byte came in: later segments are RLC duplicates.
@@ -199,6 +203,9 @@ pub struct PduSummary {
     /// transmissions (`PUSCH_PHY`), and the most LDPC iterations.
     pub phy_decode_ns: Option<i64>,
     pub ldpc_iters_max: Option<u8>,
+    /// The F1-U TEID it travels under: the CU-UP's uplink, the DU's downlink.
+    /// It names the UE's bearer to the CU-UP, which numbers UEs its own way.
+    pub teid: Option<u32>,
     /// The grants of the TBs that carried it: HARQ id and time, which name a
     /// row of `tbs.csv`. Not in the CSV, so empty in a parsed row.
     pub grants: Vec<(u8, i64)>,
@@ -215,7 +222,7 @@ impl PduSummary {
         let (ls, lsl) = self.last_slot.unzip();
         let _ = write!(
             s,
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             self.t_first_ns,
             self.t_last_ns,
             opt(self.t_sched_ns),
@@ -244,6 +251,7 @@ impl PduSummary {
             opt(lsl),
             opt(self.phy_decode_ns),
             opt(self.ldpc_iters_max),
+            opt(self.teid),
         );
         s
     }
@@ -291,6 +299,7 @@ impl PduSummary {
             last_slot: slot(f[22], f[23]),
             phy_decode_ns: f.get(24).and_then(|v| o(v)),
             ldpc_iters_max: f.get(25).and_then(|v| o(v)),
+            teid: f.get(26).and_then(|v| o(v)),
             grants: Vec::new(),
         })
     }
@@ -303,6 +312,10 @@ pub struct PduStats {
     pub incomplete: u64,
     /// RLC data PDUs of a logical channel no `DU_BEARER` had described yet.
     pub unknown_bearer: u64,
+}
+
+fn u32_at(b: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
 }
 
 fn u16_at(b: &[u8], at: usize) -> u16 {
@@ -392,6 +405,7 @@ impl Reassembler {
                     drb: b[18],
                     mode: b[20],
                     sn_bits: b[21],
+                    teids: [u32_at(b, 24), u32_at(b, 28)],
                 };
                 let fresh = self.bearers.insert((r.ue, b[19]), bearer).is_none();
                 if fresh && !self.waiting.is_empty() {
@@ -533,6 +547,7 @@ impl Reassembler {
         let pdu = self.open.entry(key).or_insert_with(|| Pdu {
             rnti,
             drb: bearer.drb,
+            teid: Some(bearer.teids[usize::from(dir != 0)]).filter(|t| *t != 0),
             t_first: r.t_ns,
             t_last: r.t_ns,
             t_complete: None,
@@ -736,6 +751,7 @@ impl Reassembler {
             ue: key.ue,
             rnti: p.rnti,
             drb: p.drb,
+            teid: p.teid,
             lcid: key.lcid,
             rlc_sn: key.sn,
             pdcp_hdr: (p.prefix_known == 0b111).then(|| {
@@ -805,6 +821,8 @@ mod tests {
             (DU_BEARER, "drb", 18),
             (DU_BEARER, "lcid", 19),
             (DU_BEARER, "rlc_mode", 20),
+            (DU_BEARER, "f1u_ul_teid", 24),
+            (DU_BEARER, "f1u_dl_teid", 28),
             (DU_BEARER, "rlc_sn_bits", 21),
             (UL_GRANT, "sfn", 16),
             (UL_GRANT, "slot", 18),
@@ -840,6 +858,7 @@ mod tests {
             drb: 1,
             mode: 4,
             sn_bits: 18,
+            teids: [0; 2],
         }
     }
 
@@ -875,6 +894,7 @@ mod tests {
             drb: 1,
             mode: 1,
             sn_bits: 12,
+            teids: [0; 2],
         };
         assert_eq!(
             rlc_header(&[0x00, 0x80], um12),
@@ -892,6 +912,7 @@ mod tests {
             drb: 1,
             mode: 2,
             sn_bits: 6,
+            teids: [0; 2],
         };
         assert_eq!(
             rlc_header(&[0xc5, 0x00, 0x10], um6),
@@ -910,6 +931,7 @@ mod tests {
             let at = field_offset(type_id, name).unwrap_or_else(|| panic!("{name}"));
             let width = match name {
                 "sfn" | "rnti" | "prb_len" | "len" => 2,
+                "f1u_ul_teid" | "f1u_dl_teid" => 4,
                 _ => 1,
             };
             b[at..at + width].copy_from_slice(&v.to_le_bytes()[..width]);
@@ -950,6 +972,8 @@ mod tests {
                 ("lcid", 4),
                 ("rlc_mode", 4),
                 ("rlc_sn_bits", 18),
+                ("f1u_ul_teid", 0x100),
+                ("f1u_dl_teid", 0x200),
             ],
         )
     }
@@ -1072,6 +1096,7 @@ mod tests {
         // The TBs that carried it: 1 ms and 2 ms to decode; the failed
         // attempt's 9 iterations are not among them.
         assert_eq!((r.phy_decode_ns, r.ldpc_iters_max), (Some(2 * MS), Some(5)));
+        assert_eq!(r.teid, Some(0x100), "the CU-UP's");
         // The grants of the attempts that got through; not in the CSV.
         assert_eq!(r.grants, [(3, 10 * MS), (4, 20 * MS)]);
         let written = PduSummary {
@@ -1107,6 +1132,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         let r = &rows[0];
         assert_eq!((r.dir, r.complete, r.len, r.harq_retx), (1, true, 55, 1));
+        assert_eq!(r.teid, Some(0x200), "the DU's");
         assert_eq!((r.t_sched_ns, r.t_done_ns), (Some(10 * MS), Some(23 * MS)));
         assert_eq!((r.first_slot, r.last_slot), (Some((20, 0)), Some((20, 8))));
     }

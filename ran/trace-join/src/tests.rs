@@ -20,6 +20,14 @@ fn tap(site: &str, t_ms: i64, out: Option<bool>, encap: Encap, fp: u64) -> TapRo
     }
 }
 
+/// The one bearer's TEID in most tests.
+fn teid_of(dir: Dir) -> u32 {
+    match dir {
+        Dir::Up => 0x100,
+        Dir::Down => 0x200,
+    }
+}
+
 fn pdcp(dir: Dir, t_rx_ms: i64, t_ms: i64, count: u32, fp: u64) -> PdcpRow {
     PdcpRow {
         dir,
@@ -31,7 +39,7 @@ fn pdcp(dir: Dir, t_rx_ms: i64, t_ms: i64, count: u32, fp: u64) -> PdcpRow {
         sdu_len: 1400,
         fp: Some(fp),
         discarded: false,
-        teid: None,
+        teid: Some(teid_of(dir)),
     }
 }
 
@@ -61,6 +69,7 @@ fn du(dir: u8, first_ms: i64, done_ms: i64, sn: u32) -> PduSummary {
         last_slot: None,
         phy_decode_ns: None,
         ldpc_iters_max: None,
+        teid: Some(teid_of(if dir == 0 { Dir::Up } else { Dir::Down })),
         grants: Vec::new(),
     }
 }
@@ -402,6 +411,74 @@ fn a_transmission_names_the_frames_it_carried_and_so_do_its_harq_attempts() {
             "rtps:0303:7 rtps:0303:8,70 80",
             "rtps:0303:7,70",
             ","
+        ]
+    );
+}
+
+/// Each journey's RNTI, by its fingerprint.
+fn rntis(j: &mut Joiner) -> Vec<(u64, Option<u16>)> {
+    let mut out = Vec::new();
+    j.finish(&mut out);
+    let mut got: Vec<_> = out
+        .iter()
+        .map(|j| (j.fp, j.du.as_ref().map(|d| d.rnti)))
+        .collect();
+    got.sort_unstable();
+    got
+}
+
+#[test]
+fn two_ues_with_the_same_drb_and_sn_at_the_same_time_stay_apart() {
+    for dir in [Dir::Up, Dir::Down] {
+        let row = |ue: u16| {
+            let mut r = du(u8::from(dir == Dir::Down), 20, 25, 7);
+            r.rnti = 0x4601 + ue;
+            r.teid = Some(teid_of(dir) + u32::from(ue));
+            r
+        };
+        let record = |ue: u32| {
+            let mut p = pdcp(dir, 26, 27, 7, 0xa0 + u64::from(ue));
+            p.teid = Some(teid_of(dir) + ue);
+            p
+        };
+        let right = [(0xa0, Some(0x4601)), (0xa1, Some(0x4602))];
+        // Whichever side comes first, and in either order of the UEs.
+        let mut j = Joiner::new("ue", 0);
+        [1, 0].map(row).into_iter().for_each(|r| j.du(r));
+        [0, 1].map(record).into_iter().for_each(|p| j.pdcp(p));
+        assert_eq!(rntis(&mut j), right);
+        let mut j = Joiner::new("ue", 0);
+        [0, 1].map(record).into_iter().for_each(|p| j.pdcp(p));
+        [1, 0].map(row).into_iter().for_each(|r| j.du(r));
+        assert_eq!(rntis(&mut j), right);
+    }
+}
+
+#[test]
+fn a_repeated_sn_joins_the_closest_in_time_and_no_teid_joins_nothing() {
+    let mut j = Joiner::new("ue", 0);
+    // Offline every CU-UP record comes first: SN 7 at 26 ms, and again 20 s on.
+    j.pdcp(pdcp(Dir::Up, 26, 27, 7, 0xa));
+    j.pdcp(pdcp(Dir::Up, 20_026, 20_027, 7, 0xb));
+    let mut second = du(0, 20_020, 20_025, 7);
+    second.rnti = 0x4602;
+    j.du(second);
+    j.du(du(0, 20, 25, 7));
+    // Too far from any record, and one whose bearer had no TEID.
+    j.pdcp(pdcp(Dir::Up, 26, 27, 8, 0xc));
+    j.du(du(0, 15_000, 15_005, 8));
+    j.pdcp(pdcp(Dir::Up, 26, 27, 9, 0xd));
+    let mut unknown = du(0, 20, 25, 9);
+    unknown.teid = None;
+    j.du(unknown);
+    assert_eq!((j.stats.du_joined, j.stats.du_no_teid), (2, 1));
+    assert_eq!(
+        rntis(&mut j),
+        [
+            (0xa, Some(0x4601)),
+            (0xb, Some(0x4602)),
+            (0xc, None),
+            (0xd, None)
         ]
     );
 }

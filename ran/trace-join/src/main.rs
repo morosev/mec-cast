@@ -175,12 +175,13 @@ fn main() -> io::Result<()> {
 
     let s = joiner.stats;
     println!(
-        "{} journeys, {} frames; DU rows joined to the CU-UP {}/{}; tap rows without a fingerprint {}, \
+        "{} journeys, {} frames; DU rows joined to the CU-UP {}/{} ({} without a TEID); tap rows without a fingerprint {}, \
          of which joined by TEID and PDCP SN {}",
         journeys.len(),
         frame_rows.len(),
         s.du_joined,
         s.du_rows,
+        s.du_no_teid,
         s.tap_no_fp,
         s.tap_by_teid
     );

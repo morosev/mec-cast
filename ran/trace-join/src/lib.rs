@@ -236,7 +236,32 @@ fn sn_from_header(hdr: u32, bits: u8) -> Option<u32> {
     }
 }
 
-type SnKey = (Dir, u8, u8, u32);
+/// One PDCP PDU to both the DU and the CU-UP: direction, F1-U TEID, PDCP SN
+/// length and SN. Each UE's bearers count their own SNs and all may be DRB 1;
+/// the TEID says whose it is, as neither side knows the other's UE numbers.
+type SnKey = (Dir, u32, u8, u32);
+
+/// Rows waiting for their partner, by key, each with its time. A key may hold
+/// several: the SN wraps, and starts again with a new bearer.
+type Waiting<T> = HashMap<SnKey, Vec<(T, i64)>>;
+
+/// Take the row of `key` closest in time to `t`, if one is near enough.
+fn take_closest<T>(waiting: &mut Waiting<T>, key: &SnKey, t: i64) -> Option<T> {
+    let rows = waiting.get_mut(key)?;
+    let (d, i) = rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| ((r.1 - t).abs(), i))
+        .min()?;
+    if d > KEEP_NS {
+        return None;
+    }
+    let row = rows.swap_remove(i).0;
+    if rows.is_empty() {
+        waiting.remove(key);
+    }
+    Some(row)
+}
 
 /// One packet's path: the time it was seen at each stage.
 #[derive(Clone, Debug, Default)]
@@ -349,6 +374,8 @@ pub struct JoinStats {
     pub du_rows: u64,
     /// DU rows that found their CU-UP record.
     pub du_joined: u64,
+    /// DU rows without an F1-U TEID, which cannot be joined.
+    pub du_no_teid: u64,
     pub journeys: u64,
 }
 
@@ -360,8 +387,8 @@ pub struct Joiner {
     /// A datagram's first fragment's frame, for its later fragments.
     datagrams: HashMap<Datagram, (Frame, Option<u64>, i64)>,
     /// CU-UP records waiting for their DU row, and DU rows waiting for theirs.
-    pdcp_by_sn: HashMap<SnKey, (u64, i64)>,
-    du_by_sn: HashMap<SnKey, (PduSummary, i64)>,
+    pdcp_by_sn: Waiting<u64>,
+    du_by_sn: Waiting<PduSummary>,
     /// CU-UP records by F1-U TEID and PDCP SN: (fingerprint, time on F1-U).
     /// Both directions may share a TEID (each end allocates its own).
     pdcp_by_teid: HashMap<(u32, u32), Vec<(u64, i64)>>,
@@ -371,7 +398,8 @@ pub struct Joiner {
     pub stats: JoinStats,
 }
 
-/// How long the indices keep a key that found no partner.
+/// How long the indices keep a key that found no partner, and so how far
+/// apart the DU's and the CU-UP's rows of one PDU may be.
 const KEEP_NS: i64 = 10_000_000_000;
 /// A ciphered F1-U row's record is the closest in time of its TEID and SN,
 /// and no further than this: an SN repeats once it wraps.
@@ -485,11 +513,11 @@ impl Joiner {
 
     pub fn pdcp(&mut self, row: PdcpRow) {
         self.stats.pdcp_rows += 1;
-        let key = (row.dir, row.drb, row.sn_bits, row.sn());
+        let sn = row.sn();
         let Some(fp) = row.fp else { return };
         if let Some(teid) = row.teid {
             self.pdcp_by_teid
-                .entry((teid, key.3))
+                .entry((teid, sn))
                 .or_default()
                 .push((fp, row.t_f1u()));
         }
@@ -497,7 +525,7 @@ impl Joiner {
         let j = self.journey(fp, t);
         j.dir.get_or_insert(row.dir);
         j.drb = Some(row.drb);
-        j.pdcp_sn = Some(key.3);
+        j.pdcp_sn = Some(sn);
         if row.discarded {
             j.discarded = true;
             if j.at(Stage::CuRx).is_none() {
@@ -507,36 +535,49 @@ impl Joiner {
         }
         j.see(Stage::CuRx, row.t_rx_ns);
         j.see(Stage::CuOut, row.t_ns);
-        match self.du_by_sn.remove(&key) {
-            Some((du, _)) => self.attach(fp, du),
+        let Some(teid) = row.teid else { return };
+        let key = (row.dir, teid, row.sn_bits, sn);
+        match take_closest(&mut self.du_by_sn, &key, row.t_f1u()) {
+            Some(du) => self.attach(fp, du),
             None => {
-                self.pdcp_by_sn.insert(key, (fp, t));
+                let waiting = self.pdcp_by_sn.entry(key).or_default();
+                waiting.push((fp, row.t_f1u()));
             }
         }
     }
 
-    /// A DU row; only a complete PDU with its PDCP header can be joined.
+    /// A DU row; only a complete PDU with its PDCP header and its bearer's TEID
+    /// can be joined.
     pub fn du(&mut self, row: PduSummary) {
         self.stats.du_rows += 1;
         self.now = self.now.max(row.t_last_ns);
         let (Some(hdr), true) = (row.pdcp_hdr, row.complete) else {
             return;
         };
-        let dir = if row.dir == 0 { Dir::Up } else { Dir::Down };
+        let Some(teid) = row.teid else {
+            self.stats.du_no_teid += 1;
+            return;
+        };
+        // Its end nearer F1-U, as the CU-UP's row has.
+        let (dir, t) = if row.dir == 0 {
+            (Dir::Up, row.t_last_ns)
+        } else {
+            (Dir::Down, row.t_first_ns)
+        };
         for bits in [18u8, 12] {
             let Some(sn) = sn_from_header(hdr, bits) else {
                 continue;
             };
-            let key = (dir, row.drb, bits, sn);
-            if let Some((fp, _)) = self.pdcp_by_sn.remove(&key) {
+            let key = (dir, teid, bits, sn);
+            if let Some(fp) = take_closest(&mut self.pdcp_by_sn, &key, t) {
                 self.attach(fp, row);
                 return;
             }
         }
         for bits in [18u8, 12] {
             if let Some(sn) = sn_from_header(hdr, bits) {
-                self.du_by_sn
-                    .insert((dir, row.drb, bits, sn), (row.clone(), row.t_last_ns));
+                let waiting = self.du_by_sn.entry((dir, teid, bits, sn)).or_default();
+                waiting.push((row.clone(), t));
             }
         }
     }
@@ -567,8 +608,14 @@ impl Joiner {
         self.release(done, out);
         let keep = self.now.saturating_sub(KEEP_NS);
         self.datagrams.retain(|_, v| v.2 >= keep);
-        self.pdcp_by_sn.retain(|_, v| v.1 >= keep);
-        self.du_by_sn.retain(|_, v| v.1 >= keep);
+        self.pdcp_by_sn.retain(|_, v| {
+            v.retain(|&(_, t)| t >= keep);
+            !v.is_empty()
+        });
+        self.du_by_sn.retain(|_, v| {
+            v.retain(|&(_, t)| t >= keep);
+            !v.is_empty()
+        });
         self.pdcp_by_teid.retain(|_, v| {
             v.retain(|&(_, t)| t >= keep);
             !v.is_empty()

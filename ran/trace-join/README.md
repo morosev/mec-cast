@@ -6,11 +6,15 @@ Follows each packet through the RAN. It joins three sources:
 |---|---|
 | The packet taps ([ran/pkt-tap](../pkt-tap/README.md)) | Where the packet crossed an interface: the UE's, F1-U, N3, N6. Each row has its fingerprint `fp` |
 | The CU-UP's trace ([ran/trace/format.md](../trace/format.md), `PDCP_UL` and `PDCP_DL`) | When PDCP took the SDU in and let it out, with the same `fp` and the PDCP COUNT |
-| The DU's PDU rows ([ran/collector](../collector/README.md#trace-records), `pdus.csv`) | The transport blocks that carried its PDCP PDU, keyed by DRB and PDCP SN |
+| The DU's PDU rows ([ran/collector](../collector/README.md#trace-records), `pdus.csv`) | The transport blocks that carried its PDCP PDU, keyed by F1-U TEID and PDCP SN |
 
 How they join:
 - the taps and the CU-UP on `fp`;
-- the CU-UP and the DU on direction, DRB and PDCP SN.
+- the CU-UP and the DU on direction, F1-U TEID and PDCP SN: the closest in
+  time, within 10 s, since an SN repeats once it wraps. Each UE counts its own
+  SNs, and the TEID names its bearer to both sides, which number UEs each
+  their own way. A DU row whose TEID is not known is not joined
+  (`du_no_teid`).
 
 The result is each packet's time at every stage it passed, and the delay
 between consecutive stages.
