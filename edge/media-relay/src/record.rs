@@ -149,6 +149,8 @@ impl FrameRecorder {
             site: SITE_RELAY,
             payload_bytes: u32::try_from(f.bytes).unwrap_or(u32::MAX),
             aux_ns: f.last_recv_ns - f.first_recv_ns,
+            encode_ns: 0,
+            decode_ns: 0,
         });
     }
 }

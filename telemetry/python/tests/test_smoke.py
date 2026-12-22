@@ -71,6 +71,7 @@ def test_recorder_end_to_end(tmp_path: Path):
             process_done_ns=base + seq * 1_000_000 + 25_000_000,
             payload_bytes=480_000,
             site=1,
+            encode_ns=5_000_000,
         )
         assert ok
 
@@ -87,6 +88,9 @@ def test_recorder_end_to_end(tmp_path: Path):
     assert len(lines) == 1 + report["samples_written"]
     # Derived network delay = 20 ms on every row.
     assert lines[1].split(",")[10] == "20000000"
+    # Encoded here, not decoded.
+    assert lines[0].endswith(",encode_ns,decode_ns")
+    assert lines[1].split(",")[14:] == ["5000000", ""]
 
     # Second shutdown must raise, not hang or crash.
     with pytest.raises(RuntimeError):

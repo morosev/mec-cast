@@ -55,7 +55,8 @@ MctRecorder* mct_recorder_start(const char* run_id,
 
 /*
  * Record one sample. Never blocks, never allocates — safe on a media
- * callback. Unstamped timestamps should be passed as 0.
+ * callback. Unstamped timestamps should be passed as 0, and so should
+ * encode_ns and decode_ns where this site did not encode or decode.
  *
  * Returns false if recorder is NULL, modality is unknown, or the queue was
  * full (that drop is counted and reported).
@@ -69,6 +70,8 @@ bool mct_record(MctRecorder* recorder,
                 int64_t process_done_ns,
                 uint32_t payload_bytes,
                 int64_t aux_ns,
+                int64_t encode_ns,
+                int64_t decode_ns,
                 uint8_t site);
 
 /* Samples dropped so far due to a full queue. 0 when recorder is NULL. */

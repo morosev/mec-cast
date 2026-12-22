@@ -544,13 +544,15 @@ class VideoRenderer : public webrtc::VideoSinkInterface<webrtc::VideoFrame> {
       if (frame.processing_time().has_value()) {
         decode_ns = frame.processing_time()->Elapsed().ns();
       }
+      // The sender's, from the video-timing extension: whole milliseconds.
+      const int64_t encode_ns = frame.encode_duration_ms().value_or(0) * 1000000;
       mct_record(t, MCT_MODALITY_VIDEO, frame_id,
                  static_cast<int64_t>(capture_ts_ns),
                  static_cast<int64_t>(send_ts_ns),
                  static_cast<int64_t>(receive_ts_ns),
                  static_cast<int64_t>(render_ts),
                  static_cast<uint32_t>(frame.width() * frame.height() * 3 / 2),
-                 decode_ns, kSiteReceiver);
+                 /*aux_ns=*/0, encode_ns, decode_ns, kSiteReceiver);
     }
 
     if (!show_) return;

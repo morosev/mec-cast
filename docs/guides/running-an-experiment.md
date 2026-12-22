@@ -124,7 +124,9 @@ still queues. Drop the loss (`-L 0%`) for a clean latency floor.
 
 Per-frame CSV columns: `seq, modality, kind, site, capture_ns, send_ns,
 recv_ns, process_done_ns, payload_bytes, aux_ns` plus the derived
-`network_ns, e2e_ns, processing_ns, sender_ns`.
+`network_ns, e2e_ns, processing_ns, sender_ns`, then `encode_ns, decode_ns`:
+this node's codec time for the frame, empty when it did not code
+([timing model](../architecture/timing-model.md#codec-times)).
 
 The recorder **appends**, so restarting a component without changing `RUN_ID`
 adds to the same file rather than replacing it — the earlier frames exist

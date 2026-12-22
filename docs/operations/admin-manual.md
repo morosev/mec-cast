@@ -152,7 +152,7 @@ a copy of the other.
 | Written by | every recorder, one row per frame | every recorder, one row per window |
 | Cadence | 10 rows/s at 10 Hz | one row per `interval_s` (2 s) |
 | Lives on | each node's **own host**, `runs/<RUN_ID>/<site>/samples.csv` | the infra host |
-| Holds | 14 columns of raw stamps and derived delays | aggregates over the window |
+| Holds | 16 columns of raw stamps and derived delays | aggregates over the window |
 | Spans hosts | no | **yes** |
 
 At 10 Hz that is **20 frames collapsed into one row** — roughly 20:1, and the
@@ -162,12 +162,13 @@ The CSV carries every stamp:
 
 ```
 seq, modality, kind, site, capture_ns, send_ns, recv_ns, process_done_ns,
-payload_bytes, aux_ns, network_ns, e2e_ns, processing_ns, sender_ns
+payload_bytes, aux_ns, network_ns, e2e_ns, processing_ns, sender_ns,
+encode_ns, decode_ns
 ```
 
 The database carries nine numbers per metric — `count, min, max, mean,
 stddev, p50, p90, p99, last` for each of `e2e`, `network`, `processing` and
-`sender` — plus PTP state, drop counters and the sequence span. Field by
+`sender`, and `encode` and `decode` at a node that codes — plus PTP state, drop counters and the sequence span. Field by
 field: [logging-submodule.md](logging-submodule.md#what-is-actually-written-to-the-database).
 
 ### Why the database is not the source of truth

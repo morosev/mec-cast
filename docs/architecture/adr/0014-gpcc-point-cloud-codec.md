@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-27
-- **Amended:** 2026-10-27 (the fork fixes the codec faults; one codec per run)
+- **Amended:** 2026-10-27 (the fork fixes the codec faults; one codec per run);
+  2026-12-22 (codec times recorded per frame)
 
 ## Amendment, 2026-10-27 — the fork fixes the faults; one codec per run
 
@@ -27,6 +28,13 @@ in the ROS image (`lidar_scan` at 1 mm: 4.3 ms to encode, 3.7 ms to decode,
 against 5.4 and 4.7; the downlink 0.3 and 0.4 ms, against 1.3 and 1.4). A
 decoder given a bad frame still starts afresh. The consequence below that
 asked the fork for the fix is met.
+
+## Amendment, 2026-12-22 — codec times are recorded per frame
+
+The addition "No new stamps" left open is made: each node records how long it
+encoded and decoded a frame, in the sample's `encode_ns` and `decode_ns`
+([timing model](../timing-model.md#codec-times)). The envelope and the derived
+delays are unchanged.
 
 ## Context
 

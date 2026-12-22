@@ -127,3 +127,17 @@ def test_a_bad_codec_option_fails_when_the_encoder_is_made():
     """Not at the first frame of a run."""
     with pytest.raises(CodecError):
         Encoder(0.001, extra=("noSuchOption=1",))
+
+
+def test_each_call_is_timed_and_a_failed_one_is_not():
+    """`last_ns` is what the nodes record as encode_ns and decode_ns."""
+    encoder, decoder = Encoder(0.001), Decoder()
+    assert (encoder.last_ns, decoder.last_ns) == (0, 0)
+    data = encoder.encode(cloud())
+    decoder.decode(data)
+    assert encoder.last_ns > 0 and decoder.last_ns > 0
+    with pytest.raises(ValueError):
+        encoder.encode(cloud(low=-100.0))
+    with pytest.raises(CodecError):
+        decoder.decode(b"not a frame")
+    assert (encoder.last_ns, decoder.last_ns) == (0, 0)

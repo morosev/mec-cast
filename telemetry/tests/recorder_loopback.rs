@@ -81,6 +81,9 @@ fn make_sample(seq: u64, trace_id: [u8; 16]) -> Sample {
         site: 1,
         payload_bytes: 480_000,
         aux_ns: 0,
+        // Odd frames were not coded: an empty field, and not in the statistics.
+        encode_ns: if seq.is_multiple_of(2) { 5_000_000 } else { 0 },
+        decode_ns: 0,
     }
 }
 
@@ -129,10 +132,14 @@ fn pipeline_accounts_for_every_sample_and_posts_snapshots() {
     // Spot-check a data row: derived delays present and correct sign.
     let row = lines.next().expect("first data row");
     let cols: Vec<&str> = row.split(',').collect();
-    assert_eq!(cols.len(), 14, "row has all columns: {row}");
+    assert_eq!(cols.len(), 16, "row has all columns: {row}");
     assert_eq!(cols[1], "pointcloud");
     assert_eq!(cols[10], "20000000", "network delay column");
     assert_eq!(cols[13], "2000000", "sender pipeline column");
+    assert_eq!(cols[14], "5000000", "encode column");
+    assert_eq!(cols[15], "", "decode column: this site did not decode");
+    let uncoded = lines.next().expect("second data row");
+    assert!(uncoded.ends_with(",2000000,,"), "not coded: {uncoded}");
 
     // 3. Snapshots reached the (stub) logging service.
     assert!(report.snapshots_built >= 1, "no snapshots built");
@@ -148,6 +155,9 @@ fn pipeline_accounts_for_every_sample_and_posts_snapshots() {
     let entry = &last[0];
     assert_eq!(entry["service"], "mec-cast-test");
     assert_eq!(entry["trace_id"], run_id);
+    let metrics = &entry["context"]["metrics"];
+    assert_eq!(metrics["encode"]["mean_ns"].as_f64(), Some(5_000_000.0));
+    assert!(metrics["decode"].is_null(), "nothing was decoded");
     assert_eq!(entry["logger"], "telemetry.recorder");
     let ctx = &entry["context"];
     assert_eq!(

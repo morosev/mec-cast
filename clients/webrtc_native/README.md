@@ -455,7 +455,8 @@ frame's RTP timestamp. This runs *alongside* the in-process
 Envelope mapping for a video frame: `capture_ns` and `send_ns` come from the
 sender via the custom RTP extension, `recv_ns` from packet arrival, and
 `process_done_ns` is render time — so the recorded `e2e_ns` **is** the
-glass-to-glass metric. Decode duration rides in `aux_ns`. A frame's stamps
+glass-to-glass metric. `encode_ns` (whole milliseconds, from
+the sender's video-timing extension) and `decode_ns` are the codec times. A frame's stamps
 are those of its last packet, as at the relay.
 
 The addon links `libmec_cast_telemetry.a` over the C ABI in

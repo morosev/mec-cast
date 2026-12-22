@@ -67,8 +67,13 @@ pub struct Sample {
     pub site: u8,
     /// Payload size (frame / packet bytes) for throughput analysis.
     pub payload_bytes: u32,
-    /// Spare producer-defined duration (e.g. decode time). 0 when unused.
+    /// Spare producer-defined duration (the media relay's: how long the frame
+    /// took to arrive). 0 when unused.
     pub aux_ns: i64,
+    /// How long this site spent encoding, and decoding, this frame. 0 when it
+    /// did not: an empty CSV field, and nothing in the statistics.
+    pub encode_ns: i64,
+    pub decode_ns: i64,
 }
 
 /// Recorder configuration. `run_id` doubles as the logging-service
@@ -205,7 +210,8 @@ impl RecorderHandle {
 }
 
 const CSV_HEADER: &str = "seq,modality,kind,site,capture_ns,send_ns,recv_ns,process_done_ns,\
-                          payload_bytes,aux_ns,network_ns,e2e_ns,processing_ns,sender_ns";
+                          payload_bytes,aux_ns,network_ns,e2e_ns,processing_ns,sender_ns,\
+                          encode_ns,decode_ns";
 
 /// Start the recorder: creates `out_dir`, opens `samples.csv`, spawns the
 /// writer (and, with `http` + `logging_url`, the uploader).
@@ -313,6 +319,8 @@ struct WriterState {
     stats_e2e: DelayStats,
     stats_processing: DelayStats,
     stats_sender: DelayStats,
+    stats_encode: DelayStats,
+    stats_decode: DelayStats,
     rows_written: u64,
     snapshots_built: u64,
     snapshots_dropped: u64,
@@ -340,6 +348,8 @@ impl WriterState {
             stats_e2e: DelayStats::with_window(cfg.stats_window),
             stats_processing: DelayStats::with_window(cfg.stats_window),
             stats_sender: DelayStats::with_window(cfg.stats_window),
+            stats_encode: DelayStats::with_window(cfg.stats_window),
+            stats_decode: DelayStats::with_window(cfg.stats_window),
             rows_written: 0,
             snapshots_built: 0,
             snapshots_dropped: 0,
@@ -397,13 +407,22 @@ impl WriterState {
         if let Some(v) = sender.filter(|v| *v >= 0) {
             self.stats_sender.record(v);
         }
+        // Durations on one monotonic clock, not differences of stamps.
+        let took = |v: i64| (v > 0).then_some(v);
+        let (encode, decode) = (took(s.encode_ns), took(s.decode_ns));
+        if let Some(v) = encode {
+            self.stats_encode.record(v);
+        }
+        if let Some(v) = decode {
+            self.stats_decode.record(v);
+        }
         self.seq_first.get_or_insert(e.seq);
         self.seq_last = Some(e.seq);
 
         let opt = |v: Option<i64>| v.map(|x| x.to_string()).unwrap_or_default();
         let _ = writeln!(
             csv,
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             e.seq,
             e.modality.as_str(),
             s.kind.as_str(),
@@ -418,6 +437,8 @@ impl WriterState {
             opt(e2e),
             opt(processing),
             opt(sender),
+            opt(encode),
+            opt(decode),
         );
         self.rows_written += 1;
     }
@@ -489,6 +510,8 @@ impl WriterState {
                     "e2e": stats_json(&self.stats_e2e),
                     "processing": stats_json(&self.stats_processing),
                     "sender": stats_json(&self.stats_sender),
+                    "encode": stats_json(&self.stats_encode),
+                    "decode": stats_json(&self.stats_decode),
                 },
                 "drops": {
                     "samples_total": dropped_total,

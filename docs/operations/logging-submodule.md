@@ -86,7 +86,9 @@ mec-cast-specific — everything of ours goes inside `context`:
                     "p99_ns": 371037189, "last_ns": 103808154 },
     "network":    { "…same shape…" },
     "processing": { "…same shape…" },
-    "sender":     { "…same shape…" }
+    "sender":     { "…same shape…" },
+    "encode":     { "…same shape…" },
+    "decode":     null
   },
   "drops":       { "samples_total": 0, "samples_delta": 0, "snapshots": 0 },
   "ptp":         { "offset_ns": 0, "reliable": false },
@@ -97,7 +99,9 @@ mec-cast-specific — everything of ours goes inside `context`:
 
 Every metric block has the same nine keys. A metric is **absent** rather than
 zero when its two stamps were not both set, which is how a publisher's window
-carries no `e2e` at all.
+carries no `e2e` at all. `encode` and `decode` are the node's own codec
+times ([timing model](../architecture/timing-model.md#codec-times)), absent where
+it did not code.
 
 ### The four metrics, and why `e2e` is not one thing
 

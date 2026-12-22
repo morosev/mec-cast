@@ -172,7 +172,7 @@ impl Recorder {
 
     /// Record one sample. Returns False when the queue was full (the drop is
     /// counted and reported in snapshots and the final report).
-    #[pyo3(signature = (seq, modality, capture_ns=0, send_ns=0, recv_ns=0, process_done_ns=0, payload_bytes=0, site=0, kind=0, trace_id=None))]
+    #[pyo3(signature = (seq, modality, capture_ns=0, send_ns=0, recv_ns=0, process_done_ns=0, payload_bytes=0, site=0, kind=0, trace_id=None, encode_ns=0, decode_ns=0))]
     #[allow(clippy::too_many_arguments)]
     fn record(
         &self,
@@ -186,6 +186,8 @@ impl Recorder {
         site: u8,
         kind: u8,
         trace_id: Option<&[u8]>,
+        encode_ns: i64,
+        decode_ns: i64,
     ) -> PyResult<bool> {
         let mut inner = self.inner.lock().expect("recorder mutex poisoned");
         let default_trace_id = inner.trace_id;
@@ -221,6 +223,8 @@ impl Recorder {
             site,
             payload_bytes,
             aux_ns: 0,
+            encode_ns,
+            decode_ns,
         };
         Ok(sender.try_record(sample))
     }

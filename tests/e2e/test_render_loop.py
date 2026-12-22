@@ -147,8 +147,8 @@ def test_the_round_trip_is_measured_and_exceeds_the_one_way(render_run):
 def test_every_stamp_is_consistent_frame_by_frame(render_run):
     """round_trip - (edge_e2e + downlink + draw) must be a small positive gap.
 
-    That residual is the edge's record()-to-publish() interval and is the only
-    segment no stamp covers. A negative value means the renderer's capture_ns
+    That residual runs from the edge's process_done_ns to its result's send_ns
+    (coding the result included), and is the only segment no stamp covers. A negative value means the renderer's capture_ns
     is not the publisher's; a large one means work crept in between.
     """
     edge = {int(r["seq"]): r for r in rows(render_run, "edge-0")}
@@ -166,8 +166,8 @@ def test_every_stamp_is_consistent_frame_by_frame(render_run):
     assert residuals, f"nothing to reconcile\n{DIAG}"
     p50_ms = statistics.median(residuals) / 1e6
     assert 0 <= p50_ms < 25, (
-        f"unaccounted {p50_ms:.2f} ms between the edge's record() and its "
-        f"publish() — the stamps do not reconcile\n{DIAG}"
+        f"unaccounted {p50_ms:.2f} ms between the edge's process_done_ns "
+        f"and its result's send_ns — the stamps do not reconcile\n{DIAG}"
     )
 
 
@@ -183,6 +183,30 @@ def test_the_uplink_carries_the_codec_it_was_given(render_run):
         )
     else:
         assert set(sizes) == {raw}, f"CODEC=none but frame sizes {sorted(set(sizes))}\n{DIAG}"
+
+
+def test_each_node_records_its_own_codec_time(render_run):
+    """encode_ns and decode_ns: the lidar client and the edge encode, the edge
+    and the renderer decode, and nobody does without a codec."""
+    does = {
+        "pub-0": {"encode_ns"}, "edge-0": {"encode_ns", "decode_ns"}, "render-0": {"decode_ns"},
+    } if CODEC == "gpcc" else {"pub-0": set(), "edge-0": set(), "render-0": set()}
+    # The delay each lies inside. The edge's encode is in none of the edge's.
+    inside = {("pub-0", "encode_ns"): "sender_ns", ("edge-0", "decode_ns"): "processing_ns",
+              ("render-0", "decode_ns"): "processing_ns"}
+    for site, columns in does.items():
+        frames = rows(render_run, site)
+        assert frames, f"{site} recorded nothing\n{DIAG}"
+        for column in ("encode_ns", "decode_ns"):
+            values = [r[column] for r in frames]
+            if column not in columns:
+                assert set(values) == {""}, f"{site} did not code, yet has {column}"
+                continue
+            assert all(v and int(v) > 0 for v in values), f"{site}: frames without {column}\n{DIAG}"
+            if whole := inside.get((site, column)):
+                assert all(int(r[column]) <= int(r[whole]) for r in frames), (
+                    f"{site}: {column} exceeds the {whole} it is part of"
+                )
 
 
 def test_the_downlink_is_smaller_than_the_uplink(render_run):

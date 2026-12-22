@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import ctypes as C
 import os
+import time
 from functools import lru_cache
 
 import numpy as np
@@ -180,6 +181,9 @@ class Encoder:
 
     The codec is created here, so a bad configuration fails when a run
     starts rather than at its first frame.
+
+    ``last_ns`` is how long the last `encode` took, input checks included; 0
+    when it raised.
     """
 
     def __init__(self, precision_m: float | None,
@@ -188,6 +192,7 @@ class Encoder:
         self.precision_m = precision_m
         self.origin_m = np.asarray(origin_m, dtype=np.float64)
         self._dtype = np.int32 if precision_m is None else np.float32
+        self.last_ns = 0
         self._handle = None
         handle = C.c_void_p()
         opts, n = _options(encoder_options(precision_m, origin_m) + list(extra))
@@ -195,6 +200,8 @@ class Encoder:
         self._handle = handle
 
     def encode(self, points: np.ndarray) -> bytes:
+        start = time.perf_counter_ns()
+        self.last_ns = 0
         if points.ndim != 2 or points.shape[1] != 3 or points.dtype != self._dtype:
             raise ValueError(
                 f"expected an (N, 3) {np.dtype(self._dtype).name} array, "
@@ -222,9 +229,11 @@ class Encoder:
         packet = C.c_void_p()
         _check(lib.tmc3_encoder_encode(self._handle, C.byref(cloud), C.byref(packet), None))
         try:
-            return C.string_at(lib.tmc3_packet_data(packet), lib.tmc3_packet_size(packet))
+            data = C.string_at(lib.tmc3_packet_data(packet), lib.tmc3_packet_size(packet))
         finally:
             lib.tmc3_packet_release(packet)
+        self.last_ns = time.perf_counter_ns() - start
+        return data
 
     def close(self) -> None:
         if self._handle is not None:
@@ -258,9 +267,13 @@ class Decoder:
     cloud coded with ``precision_m=None``. Frames may come in any order and
     from several encoders. A call whose data is not one whole frame raises
     CodecError, and the decoder starts afresh for the next one.
+
+    ``last_ns`` is how long the last `decode` took, until its array was
+    ready; 0 when it raised.
     """
 
     def __init__(self) -> None:
+        self.last_ns = 0
         self._handle = None
         self._open()
 
@@ -271,6 +284,8 @@ class Decoder:
         self._handle = handle
 
     def decode(self, data: bytes, dtype=np.float32) -> np.ndarray:
+        start = time.perf_counter_ns()
+        self.last_ns = 0
         if self._handle is None:
             raise CodecError("decoder is closed")
         lib = library()
@@ -287,9 +302,11 @@ class Decoder:
             self._open()
             raise
         try:
-            return _positions(frame, dtype)
+            points = _positions(frame, dtype)
         finally:
             lib.tmc3_frame_release(frame)
+        self.last_ns = time.perf_counter_ns() - start
+        return points
 
     def close(self) -> None:
         if self._handle is not None:

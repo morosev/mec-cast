@@ -579,6 +579,7 @@ class PointCloudPublisher(MecCastNode):
             payload_bytes=payload_bytes,
             site=self.SITE,
             trace_id=self.trace_id,
+            encode_ns=self.encoder.last_ns if self.encoder is not None else 0,
         )
         self.seq += 1
         self.frames_published += 1

@@ -126,6 +126,8 @@ pub unsafe extern "C" fn mct_record(
     process_done_ns: i64,
     payload_bytes: u32,
     aux_ns: i64,
+    encode_ns: i64,
+    decode_ns: i64,
     site: u8,
 ) -> bool {
     let Some(rec) = r.as_mut() else {
@@ -147,6 +149,8 @@ pub unsafe extern "C" fn mct_record(
         site,
         payload_bytes,
         aux_ns,
+        encode_ns,
+        decode_ns,
     })
 }
 
@@ -231,14 +235,14 @@ mod tests {
             let ok = unsafe {
                 mct_record(
                     r, 1, /* Video */
-                    seq, 1_000, 2_000, 3_000, 4_000, 1234, 0, 7,
+                    seq, 1_000, 2_000, 3_000, 4_000, 1234, 0, 0, 0, 7,
                 )
             };
             assert!(ok, "sample {seq} should be accepted");
         }
 
         // Unknown modality is rejected rather than aborting.
-        assert!(!unsafe { mct_record(r, 99, 0, 0, 0, 0, 0, 0, 0, 0) });
+        assert!(!unsafe { mct_record(r, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) });
 
         let mut report = MctReport::default();
         unsafe { mct_recorder_stop(r, &mut report) };
@@ -253,7 +257,7 @@ mod tests {
 
     #[test]
     fn null_handles_are_tolerated() {
-        assert!(!unsafe { mct_record(std::ptr::null_mut(), 1, 0, 0, 0, 0, 0, 0, 0, 0) });
+        assert!(!unsafe { mct_record(std::ptr::null_mut(), 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) });
         assert_eq!(unsafe { mct_dropped_total(std::ptr::null()) }, 0);
         unsafe { mct_recorder_stop(std::ptr::null_mut(), std::ptr::null_mut()) };
 

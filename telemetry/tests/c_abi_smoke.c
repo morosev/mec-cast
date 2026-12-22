@@ -37,7 +37,7 @@ int main(void) {
   /* NULL arguments must fail cleanly rather than crash. */
   CHECK(mct_recorder_start(NULL, NULL, NULL, NULL, 0.0) == NULL,
         "NULL args should return NULL");
-  CHECK(!mct_record(NULL, MCT_MODALITY_VIDEO, 0, 0, 0, 0, 0, 0, 0, 0),
+  CHECK(!mct_record(NULL, MCT_MODALITY_VIDEO, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
         "record on NULL handle should return false");
   CHECK(mct_dropped_total(NULL) == 0, "dropped on NULL should be 0");
   mct_recorder_stop(NULL, NULL); /* must not crash */
@@ -55,12 +55,14 @@ int main(void) {
                         capture + 25000000LL,  /* recv_ns         */
                         capture + 30000000LL,  /* process_done_ns */
                         460800,                /* payload_bytes   */
-                        4000000LL,             /* aux_ns (decode) */
+                        0LL,                   /* aux_ns          */
+                        9000000LL,             /* encode_ns       */
+                        4000000LL,             /* decode_ns       */
                         1);                    /* site            */
     CHECK(ok, "sample should be accepted");
   }
 
-  CHECK(!mct_record(rec, 200, 0, 0, 0, 0, 0, 0, 0, 0),
+  CHECK(!mct_record(rec, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
         "unknown modality must be rejected, not aborted");
 
   MctReport report;
@@ -77,6 +79,7 @@ int main(void) {
   CHECK(fgets(line, sizeof(line), f) != NULL, "header readable");
   CHECK(strstr(line, "capture_ns") != NULL, "header has capture_ns");
   CHECK(strstr(line, "e2e_ns") != NULL, "header has derived e2e_ns");
+  CHECK(strstr(line, "encode_ns,decode_ns") != NULL, "header has codec times");
 
   int rows = 0;
   while (fgets(line, sizeof(line), f) != NULL) {

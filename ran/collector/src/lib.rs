@@ -556,6 +556,8 @@ impl RunSession {
             site: SITE_RAN,
             payload_bytes: payload.len() as u32,
             aux_ns: 0,
+            encode_ns: 0,
+            decode_ns: 0,
         });
         match entry {
             Some(mut entry) => {

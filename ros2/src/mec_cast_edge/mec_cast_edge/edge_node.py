@@ -296,8 +296,10 @@ class EdgeNode(MecCastNode):
 
     # --- the hot path -----------------------------------------------------
 
-    def publish_result_cloud(self, env, voxels: np.ndarray) -> None:
+    def publish_result_cloud(self, env, voxels: np.ndarray) -> int:
         """Send the processed cloud back down to a renderer at the UE.
+
+        Returns how long coding it took, in ns: 0 when it was not coded.
 
         The envelope carries the **original** `capture_ns`, `seq` and
         `trace_id` forward and takes a fresh `send_ns`. That is the whole
@@ -308,11 +310,12 @@ class EdgeNode(MecCastNode):
         recorder already treats 0 as "not stamped yet" and leaves the derived
         column empty.
 
-        Publishing happens after `record()` so the edge's own sample is never
-        delayed by work done on the renderer's behalf.
+        It happens after `process_done_ns` is stamped, so the work done on the
+        renderer's behalf is in none of the edge's own delays.
         """
         if self.result_pub is None:
-            return
+            return 0
+        encode_ns = 0
         # A fresh envelope, not a reference to the inbound one: assigning the
         # message field would alias it, and stamping send_ns below would then
         # rewrite the value this callback still needs.
@@ -330,12 +333,13 @@ class EdgeNode(MecCastNode):
             # what G-PCC codes best, and the renderer computes the centres.
             try:
                 data = self.result_encoder.encode(voxels)
+                encode_ns = self.result_encoder.last_ns
             except (ValueError, gpcc.CodecError) as exc:
-                # The edge's own sample is already recorded; a result that
-                # cannot be coded is counted and skipped, not fatal.
+                # The edge's own sample is recorded all the same; a result
+                # that cannot be coded is counted and skipped, not fatal.
                 self.result_errors += 1
                 self.get_logger().error(f"result seq={env.seq} not coded: {exc}")
-                return
+                return 0
             out = CompressedCloudWithTelemetry(
                 envelope=envelope,
                 codec="gpcc",
@@ -353,6 +357,7 @@ class EdgeNode(MecCastNode):
         out.envelope.send_ns = tel.now_ns()
         self.result_pub.publish(out)
         self.results_published += 1
+        return encode_ns
 
     def on_cloud(self, msg: CloudWithTelemetry) -> None:
         recv_ns = tel.now_ns()  # first line: the arrival stamp
@@ -378,7 +383,7 @@ class EdgeNode(MecCastNode):
         self._process(msg.envelope, recv_ns, len(msg.data), lambda: self.cloud_decoder.decode(bytes(msg.data)))
 
     def _process(self, env, recv_ns: int, payload_bytes: int, points) -> None:
-        """Get the points, process them, record the sample, send the result.
+        """Get the points, process them, send the result, record the sample.
 
         A frame that cannot be decoded is still recorded, with
         process_done_ns left at 0 -- the recorder then leaves the derived
@@ -403,21 +408,30 @@ class EdgeNode(MecCastNode):
             centroid, voxels = process_cloud(pts)
             process_done_ns = tel.now_ns()
 
-        self.recorder.record(
-            seq=env.seq,
-            modality=env.modality,
-            capture_ns=env.capture_ns,
-            send_ns=env.send_ns,
-            recv_ns=recv_ns,
-            process_done_ns=process_done_ns,
-            payload_bytes=payload_bytes,
-            site=self.SITE,
-            trace_id=bytes(env.trace_id),
-        )
+        decode_ns = self.cloud_decoder.last_ns if self.cloud_decoder is not None else 0
+        encode_ns = 0
+        try:
+            if pts is not None:
+                encode_ns = self.publish_result_cloud(env, voxels)
+        finally:
+            # After the result, for its encode time; every stamp is taken
+            # already. The frame is recorded even if sending the result failed.
+            self.recorder.record(
+                seq=env.seq,
+                modality=env.modality,
+                capture_ns=env.capture_ns,
+                send_ns=env.send_ns,
+                recv_ns=recv_ns,
+                process_done_ns=process_done_ns,
+                payload_bytes=payload_bytes,
+                site=self.SITE,
+                trace_id=bytes(env.trace_id),
+                encode_ns=encode_ns,
+                decode_ns=decode_ns,
+            )
         self.frames += 1
         if pts is None:
             return
-        self.publish_result_cloud(env, voxels)
         # Parseable progress line — the launch test and humans both read it.
         self.get_logger().info(
             f"processed seq={env.seq} n={len(pts)} voxels={int(voxels.shape[0])} "

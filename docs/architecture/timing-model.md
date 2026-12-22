@@ -28,6 +28,20 @@ The rule: **a metric spanning two hosts is only as good as the clock
 synchronisation between them.** Local-only metrics are always valid because
 both stamps come from the same clock.
 
+## Codec times
+
+`encode_ns` and `decode_ns` say how long a node spent coding a frame. They
+are durations on that node's monotonic clock, so they need no PTP, and they
+are empty where the node did not code. Each lies inside a delay above, except
+the edge's encode:
+
+| Node | `encode_ns` | `decode_ns` |
+|---|---|---|
+| Lidar client | G-PCC, the cloud: part of its `sender_ns` | |
+| Edge | G-PCC, the result: after `process_done_ns`, so in none of its delays; the renderer's `e2e_ns` includes it | G-PCC, the cloud: part of `processing_ns` |
+| Renderer | | G-PCC, the result: part of `processing_ns` |
+| WebRTC receiver | The sender's video encoder, as the video-timing extension carries it: whole milliseconds, empty below 1 ms | The video decoder: part of `processing_ns` |
+
 ## Same-host runs are a special case
 
 In the local docker topology, all containers share the host kernel clock.

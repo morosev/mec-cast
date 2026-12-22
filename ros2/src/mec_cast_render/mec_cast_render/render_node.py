@@ -385,6 +385,7 @@ class RenderNode(MecCastNode):
             payload_bytes=payload_bytes,
             site=self.SITE,
             trace_id=bytes(env.trace_id),
+            decode_ns=self.decoder.last_ns if self.decoder is not None else 0,
         )
         # Parseable progress line — the launch test and humans both read it.
         # round_trip_ns is the PTP-free number; downlink_ns is not.

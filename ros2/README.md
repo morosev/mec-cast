@@ -49,7 +49,8 @@ With `codec=gpcc` the clouds travel G-PCC coded, as
 
 Encoding falls between `capture_ns` and `send_ns`, in the sender delay;
 decoding falls between `recv_ns` and `process_done_ns`, in the processing
-delay. `payload_bytes` is the coded size. A precision that divides the edge's
+delay. Each node records its own as `encode_ns` and `decode_ns`
+([timing model](../docs/architecture/timing-model.md#codec-times)). `payload_bytes` is the coded size. A precision that divides the edge's
 voxel size (0.5 m) leaves its result unchanged; the edge warns once per run
 about one that does not.
 
