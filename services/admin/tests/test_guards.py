@@ -90,6 +90,41 @@ class TestMaxDuration:
             assert orch.recording_seconds(orch.create_run()) is None
 
 
+class TestTooLongWarning:
+    """WF_RUN_TOO_LONG: said before the watchdog stops the run, not after."""
+
+    @staticmethod
+    def findings(tmp_path, elapsed_h, limit_h, state=RunState.RUNNING):
+        s = settings_with(tmp_path, max_run_duration_s=limit_h * 3600)
+        # Not entered as a context: no supervise loop runs beside the test.
+        orch = create_app(s).state.orchestrator
+        run = orch.create_run()
+        run.state = state
+        started = datetime.now(UTC) - timedelta(hours=elapsed_h)
+        run.started_utc = started.strftime("%Y-%m-%dT%H:%M:%SZ")
+        orch._refresh_findings()
+        return run, started, [f for f in orch._findings if f["code"] == "WF_RUN_TOO_LONG"]
+
+    @pytest.mark.parametrize(
+        "elapsed_h,limit_h,expect",
+        [(3.3, 4.0, 1), (3.1, 4.0, 0), (100.0, 0, 0)],
+        ids=["past 80 %", "before it", "limit disabled"],
+    )
+    def test_it_warns_from_80_percent(self, tmp_path, elapsed_h, limit_h, expect):
+        _, _, found = self.findings(tmp_path, elapsed_h, limit_h)
+        assert len(found) == expect
+
+    def test_it_names_the_run_and_the_time_of_the_stop(self, tmp_path):
+        run, started, (finding,) = self.findings(tmp_path, 3.3, 4.0)
+        assert finding["severity"] == "warning"
+        assert finding["subject"] == run.run_id
+        assert f"{started + timedelta(hours=4):%Y-%m-%d %H:%M} UTC" in finding["message"]
+
+    def test_a_degraded_run_is_warned_about_and_a_starting_one_is_not(self, tmp_path):
+        assert self.findings(tmp_path / "a", 3.3, 4.0, RunState.DEGRADED)[2]
+        assert not self.findings(tmp_path / "b", 3.3, 4.0, RunState.STARTING)[2]
+
+
 class TestAutoStopIsClean:
     def test_the_watchdog_actually_stops_a_run_that_is_over_its_limit(self, tmp_path):
         """End to end: a run past the limit is stopped by the supervise pass.

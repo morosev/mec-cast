@@ -23,6 +23,7 @@ from pathlib import Path
 
 try:
     from pptx import Presentation
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
 except ImportError:
     print("python-pptx not installed:")
     print("  telemetry/python/.venv/bin/pip install python-pptx")
@@ -35,7 +36,7 @@ LINE_H = 1.22
 EMU = 914400.0
 
 # The deck's content contract.
-EXPECTED_SLIDES = 11
+EXPECTED_SLIDES = 12
 PROFILE_B_TERMS = r"\b(webrtc|str0m|sfu|libwebrtc|profile b)\b"
 PROFILE_B_FIRST_SLIDE = 8
 
@@ -50,6 +51,16 @@ def inches(v: int) -> float:
 def check_geometry(idx: int, slide) -> list[tuple]:
     boxes = []
     for shp in slide.shapes:
+        # A picture has no text to fit, but its place on the slide counts.
+        if shp.shape_type == MSO_SHAPE_TYPE.PICTURE:
+            x, y = inches(shp.left), inches(shp.top)
+            w, h = inches(shp.width), inches(shp.height)
+            if (x < MARGIN_MIN - 0.01 or y < MARGIN_MIN - 0.01
+                    or x + w > SLIDE_W - MARGIN_MIN + 0.01
+                    or y + h > SLIDE_H - MARGIN_MIN + 0.01):
+                problems.append(f"[{idx}] MARGIN   picture ({x:.2f},{y:.2f})-({x + w:.2f},{y + h:.2f})")
+            boxes.append((x, y, w, h, ""))
+            continue
         if not (shp.has_text_frame and shp.text_frame.text.strip()):
             continue
         x, y = inches(shp.left), inches(shp.top)

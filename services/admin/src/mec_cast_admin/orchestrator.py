@@ -15,7 +15,6 @@ import logging
 import os
 import shutil
 import time
-from datetime import UTC, datetime
 from typing import Any
 
 from . import __version__
@@ -168,13 +167,7 @@ class Orchestrator:
 
     def recording_seconds(self, run: Run) -> float | None:
         """How long `run` has been recording, from its own started_utc."""
-        if not run.started_utc:
-            return None
-        try:
-            started = datetime.fromisoformat(run.started_utc.replace("Z", "+00:00"))
-        except ValueError:
-            return None
-        return (datetime.now(UTC) - started).total_seconds()
+        return run.recording_seconds()
 
     def visible_runs(self) -> list[Run]:
         """Newest first, by creation time rather than by id.
@@ -676,6 +669,7 @@ class Orchestrator:
                 admin_sha=self._admin_sha,
                 topology=self.topology,
                 clock_offset_warn_ns=self._settings.clock_offset_warn_ns,
+                max_run_duration_s=self._settings.max_run_duration_s,
             ):
                 # Fleet-wide findings (version skew, logging reachability)
                 # are produced by every pass; keep one.

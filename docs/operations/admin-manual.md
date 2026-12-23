@@ -654,13 +654,15 @@ and all disabled by `0`:
 
 | Setting | Default | Effect |
 |---|---|---|
-| `MECADM_MAX_RUN_DURATION_S` | `14400` (4 h) | Recording past this is stopped |
+| `MECADM_MAX_RUN_DURATION_S` | `14400` (4 h) | Recording past this is stopped; from 80 % of it the page warns with `WF_RUN_TOO_LONG` and the time of the stop |
 | `MECADM_MIN_FREE_GB_START` | `10` | A new run is refused below this |
 | `MECADM_MIN_FREE_GB_ABORT` | `2` | A recording run is stopped below this |
 | `record_rrd_max_mb` (render node) | `500` | The `.rrd` stops growing past this |
 
 **These are guards, not policy.** A 24-hour soak is a legitimate experiment —
-raise the limit for one, or set it to `0`:
+raise the limit **before starting it**, or set it to `0`. Never during a run:
+this recreates the admin, and a restarted admin marks every recording run as
+failed.
 
 ```bash
 MECADM_MAX_RUN_DURATION_S=90000 docker compose -f deploy/lab/compose.infra.yml up -d admin

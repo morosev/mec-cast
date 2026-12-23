@@ -65,9 +65,10 @@ class Settings(BaseSettings):
     # experiment run so far and far short of a weekend.
     #
     # This is a guard, not a policy: a 24-hour soak is a legitimate
-    # experiment, so raise it for one, and 0 disables the stop entirely.
-    # WF_RUN_TOO_LONG warns at 80% either way, which is the point at which a
-    # deliberate long run can still be extended rather than cut off.
+    # experiment, so raise it before starting one, and 0 disables the stop.
+    # WF_RUN_TOO_LONG warns from 80% of it, naming when the run will be
+    # stopped. It cannot be raised for a run already going: the setting is
+    # read at startup, and a restart fails the runs that are recording.
     max_run_duration_s: float = Field(default=14400.0, ge=0)
 
     # Free space on the runs volume, in GB. Below `start` a new run is

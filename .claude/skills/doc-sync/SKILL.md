@@ -5,7 +5,7 @@ description: Sync mec-cast documentation with the code, then optionally regenera
 
 # doc-sync
 
-Keeps `docs/`, the component READMEs, the 11-slide deck, the Mermaid diagrams,
+Keeps `docs/`, the component READMEs, the 12-slide deck, the Mermaid diagrams,
 the one-picture system image and the packet-tracing picture truthful about the
 code.
 
@@ -193,7 +193,8 @@ docs do not say, that is a Stage-1 gap — fix it there first.
 | 8 | Profile B — WebRTC through the relay, as built | `architecture/str0m-profile.md`, `clients/webrtc_native/README.md`, `edge/README.md`, ADR-0015 |
 | 9 | Profile B — three measuring points per frame | `architecture/str0m-profile.md`, `operations/admin-service.md`, `tools/README.md` |
 | 10 | RAN — observed, traced and controlled | `ran/collector/README.md`, `ran/xapp/README.md`, `ran/trace-join/README.md`, `ran/schema/metrics.md`, ADR-0010, ADR-0011, ADR-0016 |
-| 11 | Applications and future work | `research/README.md`, ADR-0011 |
+| 11 | RAN — where a point cloud waits | `ran/trace-join/README.md`, ADR-0016, `ran-tracing.png` (its middle, cropped by `build_deck.sh`) |
+| 12 | Applications and future work | `research/README.md`, ADR-0011 |
 
 **Pair related components on one slide; add one only by decision.** Pairing
 held twice — slide 4 absorbed the admin service beside logging, slide 5 the
@@ -201,7 +202,8 @@ render node beside the lidar client — because the two things genuinely share a
 location and a role. The RAN side did not fit any slide (the JSON tap, the E2
 xApp and RC control share a subject, not a location), so on 2026-10-10 the
 user chose to add slide 10 for it, after Profile B so that Profile B stays on
-8–9. `qa_pptx.py` pins `EXPECTED_SLIDES = 11` and `PROFILE_B_FIRST_SLIDE = 8`;
+8–9. On 2026-12-23 the user chose slide 11 for packet tracing, with its
+picture. `qa_pptx.py` pins `EXPECTED_SLIDES = 12` and `PROFILE_B_FIRST_SLIDE = 8`;
 a new slide inserted before 8 shifts Profile B and forces both constants, which
 is a content contract, not a formatting detail. Watch the word counts QA
 prints: compare the slides with each other, not with a number written here,
@@ -360,6 +362,8 @@ delay accrues" and in `ran/trace-join/README.md`:
 | `ran-tracing.png`, `ran-tracing-web.png` | `docs/diagrams/ran-tracing.html` | `bash .claude/skills/doc-sync/scripts/render_hero.sh 1.5 ran-tracing` |
 | `ran-delays.svg` | a run's `trace-join/frames.csv` | `python3 tools/ran_delays.py runs/<run_id>/trace-join/frames.csv --out docs/diagrams/ran-delays.svg` |
 
+- PPT slide 11 shows the picture's middle and repeats two of its numbers in
+  text: re-render the picture first, then rebuild the deck.
 - **The numbers in `ran-tracing.html` are typed by hand** from one run, the
   same one as the graph. Never change one without the other, and never change
   either without a run that gives the new numbers.

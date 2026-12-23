@@ -22,6 +22,7 @@ rot when a script, port or make target is renamed. See
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 from .protocol import (
@@ -126,6 +127,9 @@ def _rising(record: NodeRecord, key: str) -> bool | None:
         return None
     return now > before
 
+
+#: WF_RUN_TOO_LONG: the share of the recording limit from which it warns.
+RUN_LONG_WARN_RATIO = 0.8
 
 #: Below this many packets through the CU-UP a join rate says nothing yet.
 JOIN_MIN_PACKETS = 500
@@ -327,6 +331,7 @@ def diagnose(
     admin_sha: str = "",
     topology: TopologySpec | None = None,
     clock_offset_warn_ns: int = 0,
+    max_run_duration_s: float = 0,
 ) -> list[Finding]:
     """Everything currently wrong, worst first."""
     findings: list[Finding] = []
@@ -368,6 +373,43 @@ def diagnose(
     active_profile = profile_of(run.params) if run_is_active else None
     robotics_active = active_profile == "robotics"
     media_active = active_profile == "media"
+
+    # --- a run about to be stopped for its length --------------------------
+    # Ahead of the watchdog in Orchestrator._supervise_run, which stops it at
+    # the limit. The message names the time, not the hours left: a text that
+    # changed on every pass would push a snapshot to every page each time.
+    if (
+        max_run_duration_s
+        and run is not None
+        and run.state
+        in {
+            RunState.RUNNING,
+            RunState.DEGRADED,
+        }
+    ):
+        started = run.started_at()
+        elapsed = run.recording_seconds()
+        if (
+            started is not None
+            and elapsed is not None
+            and elapsed >= RUN_LONG_WARN_RATIO * max_run_duration_s
+        ):
+            stop_at = started + timedelta(seconds=max_run_duration_s)
+            findings.append(
+                Finding(
+                    "WF_RUN_TOO_LONG",
+                    "warning",
+                    run.run_id,
+                    f"This run will be stopped at {stop_at:%Y-%m-%d %H:%M} UTC, when it "
+                    f"reaches the {max_run_duration_s / 3600:g} h limit. It ends cleanly "
+                    "and keeps its data.",
+                    "Forgotten? Stop it now. The limit cannot be raised for this run: "
+                    "restarting the admin would fail it. For a longer one, set "
+                    "MECADM_MAX_RUN_DURATION_S (seconds, 0 for no limit) on the admin "
+                    "before starting the run.",
+                    zone=run.zone or DEFAULT_ZONE,
+                )
+            )
 
     # --- roles missing entirely ------------------------------------------
     # Which roles must be present, and how loudly to say so, is the topology

@@ -26,7 +26,7 @@ it is a starting point, not a substitute for reading the diff.
 | `deploy/lab/ric/`, `deploy/lab/ran-check.sh`, `deploy/lab/ocudu/` | `operations/deploy-manual.md` (DU and CU section steps 1–8 and "The slice"), `guides/local-5g-ocudu.md` (2.6, Part 3), `deploy/README.md`, `_facts.yml` `ric_e2`, `ran.e2_*` | The RIC pin, the `du.mec-cast.yml` and `cu.mec-cast.yml` keys and the step order are quoted verbatim |
 | `third_party/ocudu` (the fork's `lib/mec_cast_trace` and its hooks) | `third_party/README.md` (what the fork adds), `ran/trace/format.md` (hooks table, exporter config) | A hook moved or added changes both tables |
 | `ran/trace/records.py`, `ran/trace/record_vectors.json` | `ran/trace/format.md` (its layout tables are generated and checked by `records.py`), the research note's §7 | A type, field or flag changes in `records.py` first, then the vectors, then the fork's encoder and the collector's decoder |
-| `ran/trace-join/` | `ran/trace-join/README.md` (stages, output columns, logging entries, live variables), ADR-0016 (join keys), `timing-model.md` ("Stamps along the RAN path"), `ran-tracing.html`, PPT slide 10, `guides/running-an-experiment.md`, `guides/local-5g-ocudu.md` (2.7), `operations/deploy-manual.md` (packet taps) | The stage names, the CSV columns and the norm metric names are quoted verbatim; a stage added changes the README's tables |
+| `ran/trace-join/` | `ran/trace-join/README.md` (stages, output columns, logging entries, live variables), ADR-0016 (join keys), `timing-model.md` ("Stamps along the RAN path"), `ran-tracing.html`, PPT slides 10 and 11, `guides/running-an-experiment.md`, `guides/local-5g-ocudu.md` (2.7), `operations/deploy-manual.md` (packet taps) | The stage names, the CSV columns and the norm metric names are quoted verbatim; a stage added changes the README's tables |
 | `telemetry/src/rows.rs` | `ran/trace-join/README.md` (live sources), `ran/pkt-tap/README.md`, `ran/collector/README.md` (to trace-join), `_facts.yml` (`trace_join`, `TRACE_JOIN_ADDR`) | Port 55620 and the `pkt`/`pdu`/`pdcp` kinds |
 | `tools/*.py` | `tools/README.md`, `_facts.yml` `outputs`, and the README of the component whose files the tool reads (`ran/trace-join`, `ran/collector`, `ran/pkt-tap`, `edge`) | Each tool has its own section with its command lines. Tools run on Python 3.8 in CI |
 | `tools/ran_delays.py`, `tools/ran_grid.py` | `tools/README.md`, `docs/diagrams/ran-delays.svg`, `ran-tracing.html` | The graph and the tracing picture show the same run; the picture's numbers are typed by hand |
@@ -103,7 +103,7 @@ of these changes, the diagrams and the deck hold their own copies:
 | Transport scheme and port (`tcp/…:7448`; the router has no UDP listener, and 7447 is Zenoh's default, not ours) | both `.mmd` dataflow diagrams — as endpoint strings *and* as prose edge labels |
 | Env var names and defaults | `dataflow-runtime-topology.mmd` ENV node, `operations/admin-manual.md`, compose files |
 | Published ports | topology diagram, `deploy/README.md`, `_facts.yml`, hero MEC zone |
-| A traced run's delays per section | `ran-tracing.html`, `ran-delays.svg` |
+| A traced run's delays per section | `ran-tracing.html`, `ran-delays.svg`, PPT slide 11 |
 | Site directory names and codes | lifecycle diagram sinks, `running-an-experiment.md` outputs table |
 
 The lesson that produced this table: after ADR-0006 corrected the transport,

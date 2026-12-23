@@ -505,7 +505,30 @@ function bullets(s, x, y, w, h, items, size) {
   ], 11);
 }
 
-// ================================================= 11. APPLICATIONS
+// ================================================= 11. RAN TRACING
+{
+  const s = slideBase(
+    "RAN — where a point cloud waits",
+    "Between the two ROS stamps, eight measuring points see every packet of a cloud, so each section of the path gets its own delay."
+  );
+
+  // The middle of docs/diagrams/ran-tracing.png, cropped by build_deck.sh
+  // to 2880 x 766.
+  const ph = CW * 766 / 2880;
+  s.addImage({ path: "ran-tracing-crop.png", x: M, y: TOP, w: CW, h: ph,
+    altText: "The 5G path from lidar client to edge node, its measuring points and the delay of each section" });
+
+  const c = cols(3, 0.42);
+  const y = TOP + ph + 0.18, h = 1.22;
+  box(s, { x: c[0].x, y, w: c[0].w, h, title: "The uplink wait dominates", lines: [
+    "262 of 266 ms pass in the UE, waiting for radio grants. The DU's output, F1-U, the CU and the core add about 0.1 ms."], fs: 10.5 });
+  box(s, { x: c[1].x, y, w: c[1].w, h, title: "How a packet is recognised", lines: [
+    "By a fingerprint of its unchanging bytes outside the RAN, and by PDCP number and tunnel ID inside. The CU sees both."], fs: 10.5 });
+  box(s, { x: c[2].x, y, w: c[2].w, h, dark: true, title: "The method, not 5G's speed", lines: [
+    "Medians from the local testbed: a simulated radio, all on one machine. Not yet run in the lab."], fs: 10.5 });
+}
+
+// ================================================= 12. APPLICATIONS
 {
   const s = slideBase(
     "Applications and future work",

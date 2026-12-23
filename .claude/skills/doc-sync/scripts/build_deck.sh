@@ -37,6 +37,21 @@ if ! node -e "require('pptxgenjs')" 2>/dev/null; then
   npm install pptxgenjs --no-audit --no-fund 2>&1 | tail -2
 fi
 
+# Slide 11 shows the middle of the tracing picture: the path and the delays,
+# without the picture's own title and footer. Cropped here from the committed
+# PNG, so the slide cannot differ from it.
+PY="$REPO/telemetry/python/.venv/bin/python"
+[ -x "$PY" ] || { echo "ERROR: $PY missing (make bootstrap); it crops slide 11's picture"; exit 1; }
+"$PY" - "$REPO/docs/diagrams/ran-tracing.png" "$BUILD_DIR/ran-tracing-crop.png" <<'PYEOF'
+import sys
+from PIL import Image
+
+img = Image.open(sys.argv[1]).convert("RGB")
+w, h = img.size
+img = img.crop((0, round(h * 0.105), w, round(h * 0.578)))
+img.quantize(colors=256, method=Image.MEDIANCUT).save(sys.argv[2], "PNG", optimize=True)
+PYEOF
+
 cp "$SRC" "$BUILD_DIR/build-deck.js"
 node build-deck.js "$OUT"
 cp "$OUT" "$REPO/docs/slides/$OUT"

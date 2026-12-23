@@ -127,6 +127,21 @@ class Run:
     #: node to its RAN ids without trusting today's topology.yml.
     ue_map: dict[str, dict[str, int]] = field(default_factory=dict)
 
+    def started_at(self) -> datetime | None:
+        """`started_utc` as a time; None before a start or if unreadable."""
+        if not self.started_utc:
+            return None
+        try:
+            started = datetime.fromisoformat(self.started_utc.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return started if started.tzinfo else started.replace(tzinfo=UTC)
+
+    def recording_seconds(self) -> float | None:
+        """How long the run has been recording, from its own started_utc."""
+        started = self.started_at()
+        return None if started is None else (datetime.now(UTC) - started).total_seconds()
+
     def middleware(self) -> dict[str, Any] | None:
         """What the run's participants ran on (ADR-0013): ``{name, rmw, link}``
         when they agreed, ``name: "mixed"`` when they did not

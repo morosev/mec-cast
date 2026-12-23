@@ -191,6 +191,7 @@ nothing.
 | `WF_KPM_SILENT` | The xApp is subscribed but no KPM indications arrive |
 | `WF_RAN_SOURCES_DISAGREE` | The JSON tap and the xApp's KPM disagree on UE throughput by more than 25 % — a real disagreement or a wrong KPM unit ([ran/schema](../../ran/schema/metrics.md)) |
 | `WF_POLICY_NOT_APPLIED` | The run names a RAN policy the xApp could not apply — an error, since the data is not under the policy it claims (ADR-0011) |
+| `WF_RUN_TOO_LONG` | A run has recorded for 80 % of `MECADM_MAX_RUN_DURATION_S` (4 h by default) and will be stopped at the limit; the message names the time ([safety guards](admin-manual.md#safety-guards-for-long-runs)) |
 | `WF_RUN_MISMATCH` | A node is recording a different run |
 | `WF_RENDER_CROSS_HOST` | A renderer runs on a host with no lidar client — its `e2e_ns` is no longer the PTP-free round trip of ADR-0009, but an ordinary cross-host figure valid only under a reliable PTP lock |
 | `WF_CLOCK_SKEW` | A node recorded an impossible (negative) delay: the sending host’s clock is ahead of its own, so every cross-host figure it produced is wrong by the skew. The run still looks healthy — frames flow and CSVs grow — which is why this is an error |

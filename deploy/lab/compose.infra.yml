@@ -94,6 +94,11 @@ services:
     environment:
       MECADM_RUNS_DIR: /runs
       MECADM_LOGGING_URL: http://logging:8000
+      # The guards for long runs (docs/operations/admin-manual.md). No value
+      # here: passed on when set in the shell, else the admin's own default.
+      MECADM_MAX_RUN_DURATION_S:
+      MECADM_MIN_FREE_GB_START:
+      MECADM_MIN_FREE_GB_ABORT:
       # The admin's own commit, compared against each node's to raise
       # WF_VERSION_SKEW. The check is guarded on BOTH shas being non-empty, so
       # leaving this unset disables it silently rather than loudly.

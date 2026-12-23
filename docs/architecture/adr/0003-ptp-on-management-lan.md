@@ -2,6 +2,17 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-06
+- **Amended:** 2026-12-23 (the RAN is OCUDU)
+
+## Amendment, 2026-12-23 — the RAN is OCUDU, and it changes nothing here
+
+The lab's RAN is now OCUDU, srsRAN Project's successor, so the statement below
+about srsRAN was checked again, in the source of our fork (release 26.10). Its
+DU can report its reference time to the CU over F1AP, and the CU keeps it only
+for satellite (NTN) cells. We found nothing that sends it on to a UE, and no
+5G-TSN translator (DS-TT, NW-TT). The decision is unchanged: the 5G user plane
+distributes no clock. Where the text below says the gNB host, read the DU's
+and the CU's hosts.
 
 ## Context
 
