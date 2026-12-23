@@ -113,7 +113,7 @@ function bullets(s, x, y, w, h, items, size) {
 {
   const s = slideBase(
     "Architecture overview",
-    "An experimentation testbed for industrial communication over private 5G (srsRAN + Open5GS) — used to study large-payload transport, teleoperation latency, and peer-to-edge offload. Precise timing is one instrument, not the purpose."
+    "An experimentation testbed for industrial communication over private 5G (OCUDU + Open5GS) — used to study large-payload transport, teleoperation latency, and peer-to-edge offload. Precise timing is one instrument, not the purpose."
   );
 
   const c = cols(3, 0.55);
@@ -132,10 +132,10 @@ function bullets(s, x, y, w, h, items, size) {
   arrow(s, c[1].x + c[1].w + 0.06, y + h / 2, c[2].x - 0.06, y + h / 2, "UPF");
 
   const y2 = 3.26;
-  box(s, { x: c[1].x, y: y2, w: c[1].w, h: 0.95, title: "RAN — two sources", lines: [
-    "JSON taps: DU scheduler, CU PDCP", "E2 xApp: KPM + run-scoped RC"] });
+  box(s, { x: c[1].x, y: y2, w: c[1].w, h: 0.95, title: "RAN — observed and traced", lines: [
+    "JSON taps at DU and CU · E2 xApp with RC", "each packet traced, UE to edge"] });
   box(s, { x: c[2].x, y: y2, w: c[2].w, h: 0.95, title: "Outputs", lines: [
-    "per-frame CSV  +  2 s aggregated snapshots"] });
+    "per-frame CSV  +  2 s aggregated snapshots", "per-packet paths through the RAN"] });
 
   box(s, { x: M, y: 4.40, w: CW, h: 0.88, dark: true,
     title: "mec-cast-telemetry — the shared spine",
@@ -205,7 +205,7 @@ function bullets(s, x, y, w, h, items, size) {
   box(s, { x: c[0].x, y, w: c[0].w, h, title: "ue", lines: ["lidar-client", "behind the 5G modem", "EDGE_HOST, MIDDLEWARE"] });
   box(s, { x: c[1].x, y, w: c[1].w, h, title: "du · cu", lines: ["du- and cu-collector", "beside OCUDU's DU and CU", "WS :8001 and :8011"] });
   box(s, { x: c[2].x, y, w: c[2].w, h, title: "edge", lines: ["router or DDS server + edge", "the MEC app server", "behind the UPF"] });
-  box(s, { x: c[3].x, y, w: c[3].w, h, title: "infra", lines: ["logging + postgres + admin", "optional: RIC + E2 xApp", "deploy this first"] });
+  box(s, { x: c[3].x, y, w: c[3].w, h, title: "infra", lines: ["logging + postgres + admin", "trace-join · optional RIC + xApp", "deploy this first"] });
 
   for (let i = 0; i < 3; i++) {
     arrow(s, c[i].x + c[i].w + 0.05, y + h / 2, c[i + 1].x - 0.05, y + h / 2);
@@ -213,7 +213,7 @@ function bullets(s, x, y, w, h, items, size) {
 
   box(s, { x: M, y: 3.28, w: CW, h: 0.85, dark: true,
     title: "PTP grandmaster — management / backhaul LAN",
-    lines: ["One grandmaster for every measuring host; the daemon varies. srsRAN and Open5GS implement no 5G-TSN, so the user plane carries no time sync."],
+    lines: ["One grandmaster for every measuring host; the daemon varies. The lab's 5G system has no 5G-TSN bridge, so the user plane carries no time sync."],
     fs: 11 });
 
   const h3 = cols(2, 0.43);
@@ -305,8 +305,9 @@ function bullets(s, x, y, w, h, items, size) {
 
   bullets(s, M + 6.4, 3.15, 5.83, 1.95, [
     "The timing envelope rides in-band as a message field, because rclpy exposes no per-publish attachments on either middleware.",
-    "The renderer is optional and off by default, so the one-way path stays byte-for-byte comparable with campaigns recorded before it existed.",
-    "With codec=gpcc both legs travel G-PCC coded: encoding counts in the sender delay, decoding in processing (ADR-0014).",
+    "The renderer is optional and off by default, so the one-way path stays comparable with campaigns recorded before it existed.",
+    "With codec=gpcc both legs travel G-PCC coded. Encoding counts in the sender delay, decoding in processing, and each frame records both on their own (ADR-0014).",
+    "pattern=dataset replays a recorded LiDAR dataset instead.",
   ], 11.5);
 
   note(s, M, 5.40, CW, 1.4, [
@@ -335,7 +336,7 @@ function bullets(s, x, y, w, h, items, size) {
     "e2e          = process_done_ns − capture_ns",
     "processing   = process_done_ns − recv_ns",
     "sender       = send_ns − capture_ns",
-    "",
+    "encode, decode = codec time, measured on its own",
     "Statistics: Welford mean and stddev, exact windowed percentiles.",
   ], fs: 11 });
 
@@ -458,22 +459,22 @@ function bullets(s, x, y, w, h, items, size) {
 // ================================================= 10. RAN
 {
   const s = slideBase(
-    "RAN — two sources and run-scoped control",
+    "RAN — observed, traced and controlled",
     "The JSON tap for depth, an E2 xApp for the standard path and for control — one data model, so analysis never asks which produced a row."
   );
 
   const c = cols(3, 0.42);
   const y = TOP, h = 1.62;
   box(s, { x: c[0].x, y, w: c[0].w, h, title: "JSON taps — DU and CU", lines: [
-    "OCUDU metrics over WebSocket (UDP ≤ 24.x)",
+    "OCUDU metrics over WebSocket",
     "per-UE MCS, HARQ, BSR, SNR, scheduler delays",
     "ran-du/kpi.csv + raw reports"] });
   box(s, { x: c[1].x, y, w: c[1].w, h, title: "One RAN data model", lines: [
     "canonical names and units",
     "Rust + Python normalisers, one vector file",
     "tools/ran_join.py: per-frame join"] });
-  box(s, { x: c[2].x, y, w: c[2].w, h, title: "E2 xApp — O-SC near-RT RIC", lines: [
-    "E2SM-KPM: six DRB metrics, ≥ 1 s",
+  box(s, { x: c[2].x, y, w: c[2].w, h, title: "E2 xApp — O-SC RIC or FlexRIC", lines: [
+    "E2SM-KPM: five DRB metrics, ≥ 1 s",
     "capabilities over an E2Port adapter",
     "ran-kpm/kpi.csv"] });
 
@@ -485,17 +486,21 @@ function bullets(s, x, y, w, h, items, size) {
     lines: ["A ran_policy belongs to a run: every action recorded in control.csv, reverted on stop, failure, replacement, admin loss and after a crash."],
     fs: 11 });
 
-  const h2 = cols(2, 0.43);
-  box(s, { x: h2[0].x, y: 4.74, w: h2[0].w, h: 1.25, title: "Cross-checked", lines: [
+  const h2 = cols(3, 0.42);
+  box(s, { x: h2[0].x, y: 4.74, w: h2[0].w, h: 1.42, title: "Cross-checked", lines: [
     "Both sources measure UE throughput; the admin flags a gap.",
     "A 25 % cap read 0.252 in KPM, 0.250 in the JSON tap.",
-  ], fs: 11 });
-  box(s, { x: h2[1].x, y: 4.74, w: h2[1].w, h: 1.25, title: "Not yet verified", lines: [
-    "On the lab DU and CU, split over F1.",
+  ], fs: 10.5 });
+  box(s, { x: h2[1].x, y: 4.74, w: h2[1].w, h: 1.42, title: "Packet tracing — ADR-0016", lines: [
+    "Taps at UE, F1-U, N3 and N6; an exporter in our OCUDU fork; trace-join joins them.",
+    "Per packet and frame: each section's delay, slots, PRBs, retransmissions.",
+  ], fs: 10.5 });
+  box(s, { x: h2[2].x, y: 4.74, w: h2[2].w, h: 1.42, title: "Not yet verified", lines: [
+    "Any of it on the lab DU and CU; tracing ran on the local testbed, whose radio is simulated.",
     "Units marked verify in ran/schema/metrics.md.",
-  ], fs: 11 });
+  ], fs: 10.5 });
 
-  note(s, M, 6.18, CW, 0.5, [
+  note(s, M, 6.32, CW, 0.4, [
     "ADR-0010 keeps both sources; ADR-0011 sets the control rules. Tested end to end against ran-sim, without a radio.",
   ], 11);
 }

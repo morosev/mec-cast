@@ -800,7 +800,7 @@ TRACE_IFACE=wwan0 EDGE_HOST=<edge> INFRA_HOST=<infra> bash deploy/lab/deploy.sh 
 - `route:<peer address>` names the interface the route to that peer leaves
   by, e.g. `route:<UPF N3 address>` on the CU host.
 - `TRACE_FILTER` narrows what is recorded: `udp:7400-7600,gtpu` for ROS 2 on
-  DDS, plus `tcp:7447` for Zenoh. Empty records every IP packet.
+  DDS, plus `tcp:7448` for Zenoh (its router's port). Empty records every IP packet.
 - `TRACE_PDCP_SN_BITS` must match the CU's `qos[].pdcp.{tx,rx}.sn`; OCUDU's
   default is 18.
 - Turn off GRO, LRO, TSO and GSO on the traced Ethernet interfaces

@@ -72,9 +72,12 @@ def check_ports_in_code(facts: dict) -> None:
     has no compose file at all -- it is an opt-in local target, so searching
     only the deploy tree reported a real port as missing on every run. A gate
     finding that everyone has learned to ignore is worth less than no finding,
-    so the search covers the component configs too.
+    so the search covers the component configs too. Likewise the middleware's
+    entrypoint scripts and the RIC's Dockerfile, the only homes of the QUIC,
+    DDS discovery and E42 ports.
     """
     config = tracked("deploy/**/*.yml", "deploy/**/*.yaml", "deploy/**/*.json5",
+                     "deploy/**/*.sh", "deploy/**/Dockerfile", "deploy/**/*.Dockerfile",
                      "Makefile", "*.toml", "clients/**/*.json", "*/*/client-config.json")
     blob = "\n".join(
         p.read_text(encoding="utf-8", errors="replace") for p in config if p.is_file()

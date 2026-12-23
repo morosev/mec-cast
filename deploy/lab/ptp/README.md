@@ -4,7 +4,7 @@ Cross-host one-way latency is only meaningful if the endpoints share a clock.
 These units discipline `CLOCK_REALTIME` on each host from a PTP grandmaster.
 
 **The sync runs on the management/backhaul LAN, never the 5G user plane.**
-srsRAN + Open5GS do not implement 5G-TSN (DS-TT/NW-TT), so the 5G path
+The lab's 5G system has no 5G-TSN bridge (DS-TT/NW-TT), so the 5G path
 cannot carry time sync — see [ADR-0003](../../../docs/architecture/adr/0003-ptp-on-management-lan.md).
 
 ## Install (on every measuring host: UE, edge, DU, CU)

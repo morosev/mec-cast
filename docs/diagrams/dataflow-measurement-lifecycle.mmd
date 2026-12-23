@@ -62,7 +62,7 @@ flowchart TB
     ECSV[("runs/&lt;RUN_ID&gt;/edge-0/samples.csv<br/>one row per frame")]:::sink
     T4 --> EREC --> ERING --> EWRITE --> ECSV
 
-    DER["Derived per sample<br/>network = recv_ns − send_ns<br/>e2e = process_done_ns − capture_ns<br/>processing = process_done_ns − recv_ns<br/>sender = send_ns − capture_ns"]:::derived
+    DER["Derived per sample<br/>network = recv_ns − send_ns<br/>e2e = process_done_ns − capture_ns<br/>processing = process_done_ns − recv_ns<br/>sender = send_ns − capture_ns<br/>plus encode_ns, decode_ns: this node's own codec time,<br/>on its monotonic clock, empty where it did not code"]:::derived
     STATS["DelayStats per metric<br/>Welford mean + stddev<br/>exact windowed percentiles, sorted off the hot path"]:::work
     UPL["Uploader thread<br/>separate from the writer, so a stalled<br/>logging service cannot stall CSV"]:::work
     EWRITE -.-> DER
@@ -74,6 +74,7 @@ flowchart TB
     API["POST /api/v1/logs<br/>LogEntryCreate is extra=forbid"]:::work
     PGDB[("PostgreSQL — log_entries<br/>context JSONB + GIN · trace_id indexed")]:::sink
     API --> PGDB
+    TJOIN["trace-join :55620/udp<br/>one packet's rows → its stages and each section's delay<br/>→ trace-join/journeys, frames, windows.csv"]:::work
   end
 
   subgraph RANHOST["RAN HOSTS — DU and CU observability"]
@@ -82,12 +83,19 @@ flowchart TB
     RCOL["du-collector, cu-collector<br/>WebSocket, stamp arrival, keep the report's timestamp"]:::work
     RKPI["MCS · PRB usage · HARQ ok/nok · BSR · CQI · per-UE throughput · PDCP<br/>normalised → ran-du/kpi.csv, ran-cu/kpi.csv"]:::derived
     SRSM -->|"JSON reports"| RCOL --> RKPI
+    RTRC["OCUDU fork's trace records, per packet (ADR-0016)<br/>DU: grants, CRC, HARQ, MAC SDUs · CU: PDCP SDUs<br/>→ ran-du/, ran-cu/trace.rtr.zst"]:::work
+    RTRC -->|"UDP loopback :55610, :55611"| RCOL
   end
 
   PUB ==>|"Zenoh tcp | quic or DDS udp | tcp, dialled OUT"| UU
   RAN2 ==>|"to EDGE_HOST over N6"| ZR2
   UPL -->|"HTTP JSON batch · service=mec-cast-edge · trace_id=RUN_ID"| API
   RCOL -->|"service=mec-cast-ran · same trace_id"| API
+  RCOL -.->|"PDU and PDCP rows"| TJOIN
+  PTAP["packet taps — UE, F1-U, N3, N6<br/>kernel timestamp + fingerprint per IP packet<br/>→ pkt-&lt;site&gt;/packets.csv"]:::work
+  AIR -.->|"every packet crossing"| PTAP
+  PTAP -.->|"packet rows"| TJOIN
+  TJOIN -->|"service=mec-cast-ran-trace · per-frame path"| API
 
   subgraph CLOCK["CLOCK DISCIPLINE — management / backhaul LAN, never the 5G user plane"]
     direction LR
@@ -95,7 +103,7 @@ flowchart TB
     P4L["ptp4l → NIC hardware clock (PHC)"]:::work
     P2S["phc2sys or chrony → CLOCK_REALTIME"]:::work
     MON["PtpMonitor samples the PHC offset;<br/>every snapshot carries ptp.reliable<br/>(local to ONE host)"]:::derived
-    WARN["ptp.reliable true is NECESSARY, not sufficient: both ends must also<br/>trace to the SAME grandmaster — verify-ptp.sh --peer &lt;host&gt;.<br/>srsRAN and Open5GS implement no 5G-TSN, so the user plane<br/>carries no time sync — discipline arrives over the management LAN."]:::derived
+    WARN["ptp.reliable true is NECESSARY, not sufficient: both ends must also<br/>trace to the SAME grandmaster — verify-ptp.sh --peer &lt;host&gt;.<br/>The lab's 5G system has no 5G-TSN bridge, so the user plane<br/>carries no time sync — discipline arrives over the management LAN."]:::derived
     GMC --> P4L --> P2S --> MON --> WARN
   end
 

@@ -268,7 +268,7 @@ pytest tests/e2e/test_ran_trace.py -v  # the joins, frames, windows and logging 
 ## Scope
 
 **Observe only.** No E2, no RIC, no control. This collector is the deep,
-OCUDU-specific source. The standards-aligned E2 xApp is planned *beside* it,
+OCUDU-specific source. The standards-aligned [E2 xApp](../xapp/README.md) runs *beside* it,
 not instead of it, and both normalise into one RAN data model — see
 [ADR-0010](../../docs/architecture/adr/0010-two-ran-sources.md), which
 supersedes ADR-0005.

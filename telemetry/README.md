@@ -1,7 +1,7 @@
 # mec-cast-telemetry
 
 The measurement spine. Every profile depends on this crate; it depends on
-nothing else in the repo — not ROS, not Zenoh, not WebRTC, not srsRAN.
+nothing else in the repo — not ROS, not Zenoh, not WebRTC, not OCUDU.
 That one-way dependency rule is what keeps the two transport profiles
 comparable and independent.
 
@@ -14,7 +14,8 @@ comparable and independent.
 | `clock` | `Clock` trait: `Phc`, `Realtime`, `Monotonic`, `Mock` |
 | `ptp` | `PtpMonitor` — PHC offset and sync quality |
 | `recorder` | Lock-free hot path → writer thread → CSV + HTTP snapshots |
-| `sink` | CSV, HTTP (logging service), Parquet (feature) |
+| `admin` | The admin control-plane client for Rust nodes (feature) |
+| `rows` | Trace rows over UDP to [trace-join](../ran/trace-join/README.md): sender and datagram format |
 | `py` | PyO3 bindings (feature) |
 | `ffi` | C ABI for non-Rust producers (the legacy WebRTC addon) |
 
@@ -47,7 +48,7 @@ catalogues the defects in the C++ predecessor that this crate fixes.
 | `pyo3` | — | Python bindings |
 | `extension-module` | — | Required only when building the wheel; keeps `cargo test` from linking libpython |
 | `linux-ptp` | — | `PhcClock` + `PTP_SYS_OFFSET` ioctls |
-| `parquet` | — | arrow-rs sink (deferred; CSV is sufficient below ~10⁶ rows) |
+| `admin` | — | The admin control-plane client (ADR-0007), without TLS |
 
 ## Build and test
 
@@ -63,6 +64,13 @@ sort and Welford stddev against a two-pass computation.
 `tests/recorder_loopback.rs` drives 50k samples through the pipeline against
 a stub HTTP server and asserts `rows_written + dropped == pushed`.
 
+## Per-frame columns
+
+Each row holds the envelope's stamps, the four delays derived from them, and
+`encode_ns` and `decode_ns`: this node's codec time for the frame, on its
+monotonic clock, empty where it did not code. What each one is part of:
+[timing model](../docs/architecture/timing-model.md#codec-times).
+
 ## Recorder lifetime
 
 One **active** `Recorder` per process. Building a second after `shutdown()` is
@@ -77,11 +85,11 @@ across a restart.
 
 ## Consumers
 
-Three bindings, one implementation of the statistics:
+Three bindings, one implementation:
 
 | Consumer | Binding | Crate type |
 |---|---|---|
-| `ran/collector` | native Rust | `rlib` |
+| `ran/collector`, `ran/pkt-tap`, `ran/trace-join`, `edge/media-relay` | native Rust | `rlib` |
 | ROS2 nodes (Profile A) | PyO3 wheel | `cdylib` |
 | Legacy WebRTC addon (Profile B) | C ABI, [`include/mec_cast_telemetry.h`](include/mec_cast_telemetry.h) | `staticlib` |
 

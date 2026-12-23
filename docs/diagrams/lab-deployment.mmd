@@ -20,15 +20,15 @@ flowchart LR
   subgraph DUH["DU host — role: du"]
     direction TB
     ODU["OCUDU DU (odu), native<br/>du.mec-cast.yml: enable_json<br/>+ remote_control :8001"]
-    DC["du-collector<br/>WS :8001"]
-    ODU -->|"JSON metrics"| DC
+    DC["du-collector<br/>WS :8001 · trace :55610/udp"]
+    ODU -->|"JSON metrics, trace records"| DC
   end
 
   subgraph CUH["CU host — role: cu (may be the DU host)"]
     direction TB
     OCU["OCUDU CU (ocu), native<br/>cu.mec-cast.yml: enable_json<br/>+ remote_control :8011"]
-    CC["cu-collector<br/>WS :8011"]
-    OCU -->|"JSON metrics"| CC
+    CC["cu-collector<br/>WS :8011 · trace :55611/udp"]
+    OCU -->|"JSON metrics, trace records"| CC
   end
 
   subgraph EDGEH["Edge host — role: edge"]
@@ -43,6 +43,7 @@ flowchart LR
     ADM["mec-cast-admin<br/>:8099 control plane"]
     LOGS["logging service<br/>:8000, auto-migrate"]
     PG["postgres:16<br/>volume pgdata"]
+    TJ["trace-join<br/>:55620/udp, joins each<br/>packet's path (ADR-0016)"]
     RIC["near-RT RIC + E2 xApp (optional)<br/>e2term SCTP :36421"]
     LOGS --> PG
   end
@@ -54,11 +55,19 @@ flowchart LR
   DC -.->|"HTTP :8000 snapshots"| LOGS
   CC -.->|"HTTP :8000 snapshots"| LOGS
 
+  TAPS["packet taps, when TRACE_IFACE is set<br/>pkt-tap-ue, -du, -cu, -edge, on their role's host"]
+  TAPS -.->|"rows :55620/udp"| TJ
+  DC -.->|"rows :55620/udp"| TJ
+  CC -.->|"rows :55620/udp"| TJ
+  TJ -.->|"HTTP :8000"| LOGS
+
   LC -.->|"ws :8099 control"| ADM
   ED -.-> ADM
   DC -.-> ADM
   CC -.-> ADM
   RIC -.-> ADM
+  TAPS -.-> ADM
+  TJ -.-> ADM
   ODU -.->|"E2 · SCTP :36421"| RIC
   RIC -.->|"HTTP :8000"| LOGS
 
@@ -73,7 +82,9 @@ flowchart LR
   ED -.-> RUNS
   DC -.-> RUNS
   CC -.-> RUNS
+  TAPS -.-> RUNS
+  TJ -.-> RUNS
 
   class UEH,DUH,CUH,EDGEH,INFRAH host
-  class LC,ODU,DC,OCU,CC,ZR,ED,ADM,LOGS,PG,RIC,PTPU,RUNS svc
+  class LC,ODU,DC,OCU,CC,ZR,ED,ADM,LOGS,PG,RIC,TJ,TAPS,PTPU,RUNS svc
   class GM sync

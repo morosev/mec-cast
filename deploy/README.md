@@ -6,7 +6,7 @@ Three environments, one mechanism (docker compose), different composition.
 |---|---|---|
 | **local** | Everything on one box, netem-impaired | `make up-local` |
 | **local-5g** | One box over a software 5G link (OCUDU + srsUE + Open5GS) | `make up-local-5g`, after [docs/guides/local-5g-ocudu.md](../docs/guides/local-5g-ocudu.md) Part 1 |
-| **lab** | Four real hosts across the 5G testbed | `bash deploy/lab/deploy.sh <role> <user@host>` |
+| **lab** | One host per role across the 5G testbed; DU and CU, or relay and edge, may share | `bash deploy/lab/deploy.sh <role> <user@host>` |
 | **ci** | Subset — no radio, no libwebrtc | `.github/workflows/platform.yml` |
 
 ## Layout
@@ -97,7 +97,7 @@ host can still answer. Full release and versioning story:
 
 ## Published images (GHCR)
 
-Every push to `main` that passes the test jobs publishes both images to
+Every push to `main` that passes the test jobs publishes the ROS and RAN images to
 GitHub Container Registry:
 
 ```
@@ -134,7 +134,7 @@ what a lab host does.
 
 ## Why compose and not Kubernetes
 
-Four hosts, each running one or two containers, operated by the people who
+A handful of hosts, each running a few containers, operated by the people who
 wrote them. Compose plus `rsync` is debuggable at 2am in the lab; a control
 plane is not. Revisit if the host count grows past a handful or if the
 platform ever needs to survive unattended.

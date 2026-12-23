@@ -14,15 +14,15 @@
 meta:
   # Last commit whose code changes were reviewed against the docs.
   # /doc-sync diffs from here to HEAD. Update only after a completed sync.
-  last_synced_sha: "0aa6f2f0d29f3fb65004dc3fcff4b68b889cdf55"
-  last_synced_date: "2026-10-28"
+  last_synced_sha: "f196661aab12f410098558e7bf189c14766196d6"
+  last_synced_date: "2026-12-23"
 
 # --- identity ---------------------------------------------------------------
 platform:
   name: mec-cast
   purpose: >-
     An experimentation testbed for industrial communication over a private
-    5G network (srsRAN + Open5GS). It exists to study and improve how real
+    5G network (OCUDU + Open5GS). It exists to study and improve how real
     workloads behave on that network. Precise timestamping is one capability
     among several, not the point of the system.
   # Use these when describing what the platform is FOR. Ordered by weight.
@@ -33,14 +33,14 @@ platform:
   capabilities:
     - "Reproducible workload generation with controlled payload size and rate"
     - "Per-frame timing across hosts, PTP-disciplined"
-    - "RAN observability — O-DU MAC/scheduler KPIs correlated to application behaviour"
+    - "RAN observability — DU and CU KPIs correlated to application behaviour, and each packet traced through the RAN (ADR-0016)"
     - "Transport comparison under identical conditions (Zenoh, DDS, WebRTC)"
     - "Impairment control for repeatable experiments"
   # Framing rule for all docs, slides and diagrams: mec-cast is a testbed,
   # not a measurement engine. Do not describe timing as its purpose.
   profiles:
-    A: "robotics — ROS2 point clouds over rmw_zenoh"
-    B: "media — WebRTC today, str0m planned"
+    A: "robotics — ROS2 point clouds over rmw_zenoh or rmw_fastrtps (ADR-0013)"
+    B: "media — WebRTC through a str0m relay on the edge (ADR-0015)"
 
 # --- the wire contract ------------------------------------------------------
 envelope:
@@ -68,13 +68,14 @@ services:
   edge:      mec-cast-edge
   ran:       mec-cast-ran
   ran_kpm:   mec-cast-ran-kpm
+  ran_trace: mec-cast-ran-trace
   media:     mec-cast-media
   admin:     mec-cast-admin
   render:    mec-cast-render
   # Node services are instance-suffixed ON THE WIRE since the multi-instance
   # model: the logging `service` field carries mec-cast-pub-0, mec-cast-pub-1…
   # so sibling instances stay distinguishable in PostgreSQL. The base names
-  # above remain the identities; mec-cast-ran and mec-cast-admin are
+  # above remain the identities; the mec-cast-ran* ones and mec-cast-admin are
   # single-instance and unsuffixed. Kept as a comment rather than a key:
   # every entry under `services` is checked as a service identifier, and a
   # note is not one.
@@ -179,7 +180,11 @@ outputs:
     pub:    {code: 0, note: "lidar client, on the UE. Dirs pub-0, pub-1, … per instance"}
     edge:   {code: 1, note: "MEC edge. Dir edge-0 (single-instance today)"}
     render: {code: 2, note: "renderer, on the UE; dirs render-0, render-1, …. Its e2e_ns is a ROUND TRIP and is PTP-free ONLY while a lidar runs on the same host (ADR-0009); a cross-host renderer raises WF_RENDER_CROSS_HOST"}
-    ran:    {note: "srsRAN collector; KPIs, not per-frame samples. Single-instance, dir stays `ran` with no suffix"}
+    ran-du: {code: 2, note: "the DU's collector: samples.csv (one row per report, not per frame), reports.jsonl, kpi.csv, and with the fork's exporter trace.rtr.zst and pdus.csv. No instance suffix"}
+    ran-cu: {code: 2, note: "the CU's collector: the same files, trace.rtr.zst with the CU-UP's records, no pdus.csv"}
+    ran-kpm: {note: "the E2 xApp: kpi.csv (source=kpm), indications.jsonl, control.csv"}
+    pkt-<site>: {note: "a packet tap's packets.csv, one row per IP packet"}
+    trace-join: {note: "journeys.csv, frames.csv, windows.csv; tbs.csv when joined offline"}
     relay:    {code: 3, note: "media relay on the edge (edge/media-relay); dir relay. seq is the frame's RTP timestamp; network_ns is the sender-to-relay leg (the 5G uplink), processing_ns its forwarding time"}
     receiver: {code: 4, note: "media receiver (clients/webrtc_native, role recv); dir receiver. seq is the frame's RTP timestamp, joining the relay's samples; e2e_ns is glass-to-glass (capture to render), across hosts so PTP-dependent"}
   # The site *code* column in the CSV is unchanged; only directory names
@@ -223,12 +228,12 @@ admin:
   protocol_fixture: "services/admin/tests/vectors.json (asserted by all four implementations: the service, the Python, Rust and Node node clients)"
   # du and cu: one RAN collector beside each OCUDU component. Optional, a
   # warning when absent, at most one of each per zone.
-  node_types: [client, edge, render, du, cu, xapp, relay, sender, receiver]
+  node_types: [client, edge, render, du, cu, xapp, pkt, join, relay, sender, receiver]
   # A run's params.profile picks the node types it recruits and its quorum
-  # (ADR-0015); du, cu and xapp serve both.
+  # (ADR-0015); du, cu, xapp, pkt and join serve both.
   profiles:
-    robotics: {default: true, quorum: [client, edge], also: [render, du, cu, xapp]}
-    media:    {quorum: [relay, sender, receiver], also: [du, cu, xapp]}
+    robotics: {default: true, quorum: [client, edge], also: [render, du, cu, xapp, pkt, join]}
+    media:    {quorum: [relay, sender, receiver], also: [du, cu, xapp, pkt, join]}
 
 # --- logging service contract ----------------------------------------------
 logging_service:
@@ -243,14 +248,13 @@ logging_service:
 
 # --- radio access network ---------------------------------------------------
 ran:
-  stack: "srsRAN Project"
+  stack: "OCUDU: the DU (odu) and the CU (ocu), from mec-cast's fork (third_party/ocudu)"
   split: >-
     Deployed with the O-RAN functional split — O-CU (RRC / PDCP) and O-DU
     (RLC / MAC / upper PHY). The MAC scheduler, which decides when a UE may
-    transmit and is the source of every KPI the collector reads, lives in
-    the O-DU.
+    transmit and is the source of the scheduler KPIs, lives in the O-DU.
   radio: >-
-    USRP driven by srsRAN over UHD. This is NOT a 7.2 fronthaul O-RU — do
+    USRP driven by OCUDU's DU over UHD. This is NOT a 7.2 fronthaul O-RU — do
     not describe an eCPRI/Open Fronthaul interface unless the lab actually
     deploys a separate radio unit.
   metrics_source: "the JSON metrics export of OCUDU's DU and CU, each over its own remote_control WebSocket (srsRAN 25.04+; UDP in <= 24.x); one RAN collector beside each reads it, RAN_METRICS_SOURCE=udp|ws|auto"
@@ -261,7 +265,7 @@ ran:
     collector (lab roles du and cu). The local 5G testbed runs the two
     split as well, with both collectors on one host.
   kpis: [MCS, "PRB utilisation", "HARQ retx", BSR, CQI, "per-UE throughput"]
-  successor: "OCUDU (gitlab.com/ocudu/ocudu, BSD-3) replaced srsRAN Project, archived 2026-06-01; same config keys for the tap and E2. Verified end to end on an OCUDU 26.10-line build (docs/guides/local-5g-ocudu.md)"
+  predecessor: "OCUDU (gitlab.com/ocudu/ocudu, BSD-3-Clause-Open-MPI) replaced srsRAN Project, archived 2026-06-01; same config keys for the tap and E2. Verified end to end on an OCUDU 26.10-line build (docs/guides/local-5g-ocudu.md)"
   e2_kpm_defaults: "report style 2, E2 UE id 0; metrics DRB.UEThpDl, DRB.UEThpUl, DRB.RlcSduTransmittedVolumeDL, DRB.RlcSduTransmittedVolumeUL, DRB.RlcPacketDropRateDl. OCUDU 26.10 does not serve DRB.PacketSuccessRateUlgNBUu, and one unsupported metric refuses the whole subscription"
   e2_rc_slice: "oran-sc-ric's PRB-quota control names PLMN 00101 / SST 1 / SD 1 (hard-coded); OCUDU matches it exactly against cell_cfg.slicing, so SD 1 is required on the DU (cell_cfg.slicing), the CU (cu_cp.amf slice support), the core and the subscriber"
 
@@ -289,7 +293,7 @@ clock:
   same_root_required: "both ends of a cross-host subtraction must trace to the
     SAME grandmaster — two endpoints each perfectly disciplined to different
     roots report ptp.reliable: true on both while being seconds apart"
-  never: "the 5G user plane — srsRAN and Open5GS implement no 5G-TSN"
+  never: "the 5G user plane — the lab's 5G system has no 5G-TSN bridge (DS-TT/NW-TT)"
   # NOT a constant. Index 0 is whichever NIC the driver registered first;
   # PTP_DEVICE (or PTP_IFACE) names the clock ptp4l actually disciplines.
   device: "PTP_DEVICE, default /dev/ptp0, resolved per host"

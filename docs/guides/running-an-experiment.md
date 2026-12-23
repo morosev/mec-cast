@@ -59,12 +59,9 @@ Packet loss does not cost you a few frames in proportion to the loss rate. It
 collapses throughput, and the frames go missing at the *publisher*, before the
 network is even involved.
 
-Zenoh runs over **TCP** (`tcp/…:7448`). The `udp ?rel=1` link the router
-also listens on cannot relay on this Zenoh build and waits for a fix; QUIC
-(`:7449`) is opt-in. See
-[router-config.json5](../../deploy/docker/zenoh/router-config.json5) and the
-2026-09-23 amendment of
-[ADR-0006](../architecture/adr/0006-reliable-udp-transport.md). On TCP, loss
+Zenoh, the default middleware, runs over **TCP** (`tcp/…:7448`); QUIC
+(`:7449`) is opt-in, and UDP is Fast DDS's
+([middleware](../architecture/middleware.md)). On TCP, loss
 drives congestion control, which lowers the sending rate; the publisher's
 `KEEP_LAST(10)` queue then drops the backlog before it ever reaches the wire.
 
@@ -80,7 +77,7 @@ offered by a 30,000-point cloud at 10 Hz — roughly 8× over. **That formula
 models TCP specifically and is not a property of the link**: nothing caps
 bandwidth in the compose topology, and the same workload runs loss-free once
 the impairment is removed. Treat it as an order-of-magnitude warning about
-over-subscription, not as a capacity figure for the transport now in use.
+over-subscription, not as a capacity figure for another transport.
 
 Measured on the dev box, same code and same run each time:
 

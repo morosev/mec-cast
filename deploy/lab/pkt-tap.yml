@@ -33,7 +33,7 @@ services:
     environment:
       TRACE_IFACE: ${TRACE_IFACE:-}
       # Empty: every IP packet. ROS 2 on DDS: udp:7400-7600,gtpu; add
-      # tcp:7447 for Zenoh; for the media profile, the relay's UDP port.
+      # tcp:7448 for Zenoh; for the media profile, the relay's UDP port.
       TRACE_FILTER: ${TRACE_FILTER:-}
       # The CU's qos[].pdcp.{tx,rx}.sn, 18 unless the lab changes it.
       TRACE_PDCP_SN_BITS: ${TRACE_PDCP_SN_BITS:-}

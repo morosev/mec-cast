@@ -439,9 +439,9 @@ path is at fault.
 ## The RAN side, without a radio
 
 In the lab, OCUDU's DU and CU each feed a collector of their own. Locally,
-`ran-sim` stands in for the RAN. It sends srsRAN-shaped reports over **both**
-transports srsRAN has used, the UDP push and the 25.04+ `remote_control`
-WebSocket, so the DU's collector is exercised exactly as against a real DU.
+`ran-sim` stands in for the RAN. It sends a DU's reports over **both**
+transports the collector reads, srsRAN 24.x's UDP push and OCUDU's
+`remote_control` WebSocket, so the DU's collector is exercised exactly as against a real DU.
 It sends no CU metrics, so the admin warns `WF_CU_ABSENT`:
 
 ```bash

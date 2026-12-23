@@ -4,6 +4,8 @@ They are intentionally not byte-identical (the fences drop the %%{init}
 theme block, since GitHub applies its own), so compare the graph instead:
 node ids and edges must match, or the rendered page lies about the source.
 """
+from __future__ import annotations
+
 import pathlib
 import re
 

@@ -194,6 +194,7 @@ nothing.
 | `WF_RUN_MISMATCH` | A node is recording a different run |
 | `WF_RENDER_CROSS_HOST` | A renderer runs on a host with no lidar client — its `e2e_ns` is no longer the PTP-free round trip of ADR-0009, but an ordinary cross-host figure valid only under a reliable PTP lock |
 | `WF_CLOCK_SKEW` | A node recorded an impossible (negative) delay: the sending host’s clock is ahead of its own, so every cross-host figure it produced is wrong by the skew. The run still looks healthy — frames flow and CSVs grow — which is why this is an error |
+| `WF_CLOCK_OFFSET` | A node's clock is far from the admin's: every cross-host delay it records will be wrong by that much. When every node shows it, suspect the admin host's clock |
 | `WF_VERSION_SKEW` | A node is on a different commit from the admin |
 | `WF_TRANSPORT_MISMATCH` | The ROS nodes of a zone run different middlewares or links (`zenoh/tcp`, `zenoh/quic`, `dds/udp`, `dds/tcp`): nothing flows across middlewares, and a run would mix links. Each node reports `middleware` and `transport`; runs record `middleware: {name, rmw, link}`, and the page shows a badge per zone (ADR-0013) |
 | `WF_CODEC_MISMATCH` | The lidar client, edge or renderer of a zone use different point-cloud codecs (`none`, `gpcc`): each listens only on its codec's topics, so nothing flows between them. A warning while idle (only the `CODEC` defaults differ, and a run naming its codec sets every node), an error while running (ADR-0014) |

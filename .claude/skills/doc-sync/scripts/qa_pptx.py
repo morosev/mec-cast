@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Geometry and content QA for the mec-cast deck.
 
-LibreOffice is not available here, so slides cannot be rendered and eyeballed.
-This approximates that pass: estimated text overflow, off-slide shapes, thin
-margins, overlaps, plus the deck's content contract (10 slides, Profile B not
-mentioned before slide 8).
+Works without LibreOffice, by estimate: text overflow, off-slide shapes, thin
+margins, overlaps, plus the deck's content contract (EXPECTED_SLIDES, Profile B
+not mentioned before slide 8). Where LibreOffice exists, also render the changed
+slides and look at them (SKILL.md, Environment).
 
     python .claude/skills/doc-sync/scripts/qa_pptx.py docs/slides/mec-cast-architecture.pptx
 

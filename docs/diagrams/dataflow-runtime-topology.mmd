@@ -33,10 +33,11 @@ flowchart TB
 
   subgraph H2["HOSTS — roles du, cu &nbsp;&nbsp; compose.du.yml, compose.cu.yml &nbsp;&nbsp; network_mode: host"]
     direction TB
-    OCUDU["OCUDU DU (odu) and CU (ocu), F1 between them<br/>run natively, not containerised<br/>du/cu.mec-cast.yml: enable_json + remote_control<br/>DU :8001 · CU :8011"]:::ext
-    RANC["containers: du-collector, cu-collector<br/>image mec-cast-ran · RAN_NODE=du | cu<br/>RAN_METRICS_SOURCE=ws<br/>RAN_METRICS_WS=127.0.0.1:8001 | :8011"]:::ctr
+    OCUDU["OCUDU DU (odu) and CU (ocu), F1 between them<br/>run natively, not containerised<br/>du/cu.mec-cast.yml: enable_json + remote_control + mec_cast_trace<br/>DU :8001 · CU :8011"]:::ext
+    RANC["containers: du-collector, cu-collector<br/>image mec-cast-ran · RAN_NODE=du | cu<br/>RAN_METRICS_SOURCE=ws<br/>RAN_METRICS_WS=127.0.0.1:8001 | :8011<br/>RAN_TRACE_ADDR=127.0.0.1:55610 | :55611 · TRACE_JOIN_ADDR"]:::ctr
     RANVOL["volume ../../runs → /runs<br/>device PTP_DEVICE → /dev/ptp0"]:::vol
     OCUDU -->|"JSON KPI reports · WS :8001 and :8011"| RANC
+    OCUDU -->|"trace records · UDP :55610 and :55611"| RANC
     RANC --- RANVOL
   end
 
@@ -63,9 +64,17 @@ flowchart TB
     PGVOL["named volume pgdata<br/>→ /var/lib/postgresql/data"]:::vol
     ADMC["container: admin<br/>mec-cast-admin serve<br/>published :8099 · HTTP + WebSocket<br/>MECADM_RUNS_DIR=/runs"]:::ctr
     RICC["optional near-RT RIC, one at a time (ADR-0012)<br/>oran-sc-ric: e2term SCTP :36421 · E2_ADAPTER=osc<br/>or FlexRIC: nearRT-RIC :36421, E42 :36422 · E2_ADAPTER=flexric<br/>runs the mec-cast xApp"]:::ext
+    TJC["container: trace-join · image mec-cast-ran<br/>published :55620 udp · ADR-0016<br/>writes trace-join/ per run"]:::ctr
     LOGC -->|"postgresql://postgres@postgres:5432<br/>asyncpg pool"| PGC
     PGC --- PGVOL
   end
+
+  TAPC["containers: pkt-tap-ue | -du | -cu | -edge, on those roles' hosts<br/>profile trace, deployed when TRACE_IFACE is set · network_mode: host<br/>NET_RAW · TRACE_FILTER · writes pkt-SITE/ in ../../runs"]:::ctr
+  TAPC -.->|"packet rows · UDP :55620"| TJC
+  RANC -.->|"PDU and PDCP rows · UDP :55620"| TJC
+  TJC -.->|"HTTP POST :8000 · per-frame path delays"| LOGC
+  TAPC -.->|"ws :8099 · ADMIN_URL"| ADMC
+  TJC -.->|"ws :8099"| ADMC
 
   UEC -.->|"ws :8099 · ADMIN_URL"| ADMC
   RANC -.->|"ws :8099 · ADMIN_URL"| ADMC

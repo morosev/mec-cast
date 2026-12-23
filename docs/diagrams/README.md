@@ -88,7 +88,7 @@ flowchart LR
   classDef note fill:#FFFFFF,stroke:#B9BDC0,stroke-dasharray:3 3,color:#444C52
 
   subgraph UE["UE — robot compute"]
-    LIDAR["LiDAR sensor<br/>(synthetic source today)"]
+    LIDAR["LiDAR source<br/>synthetic, or a recorded dataset"]
     ROSC["ROS2 client<br/>stamps capture_ns, send_ns"]
     RENDER["ROS2 render node<br/>stamps process_done_ns · draws the result"]
     LIDAR --> ROSC
@@ -110,9 +110,10 @@ flowchart LR
 
   ADMIN["mec-cast-admin<br/>run control plane · WebSocket"]
 
-  subgraph RANS["RAN sources — one data model"]
+  subgraph RANS["RAN observability"]
     RANC["du-collector, cu-collector — JSON taps<br/>DU scheduler · CU PDCP KPIs"]
     XAPP["E2 xApp on the near-RT RIC<br/>KPM monitoring · run-scoped RC"]
+    TRACE["trace-join — packet tracing, ADR-0016<br/>joins the packet taps (UE, F1-U, N3, N6)<br/>with the DU's and CU's trace records"]
   end
   SPINE["mec-cast-telemetry — shared spine<br/>64-byte TimingEnvelope · DelayStats · clocks + PTP · lock-free recorder"]
   CSV["Per-frame CSV<br/>runs/&lt;RUN_ID&gt;/"]
@@ -125,6 +126,11 @@ flowchart LR
   CU -.->|"JSON · WS"| RANC
   DU <-.->|"E2 · KPM, RC"| XAPP
   XAPP -->|"ran-kpm/ · same data model"| CSV
+  RANC -.->|"DU and CU trace rows"| TRACE
+  UE -.->|"packet tap"| TRACE
+  CORE -.->|"packet taps · N3, N6"| TRACE
+  TRACE -->|"trace-join/ · each packet's path"| CSV
+  TRACE -->|"per-frame path delays"| LOG
 
   ROSC --- SPINE
   EN --- SPINE
@@ -139,13 +145,14 @@ flowchart LR
   ADMIN <-.-> RANC
   ADMIN <-.-> RENDER
   ADMIN <-.-> XAPP
+  ADMIN <-.-> TRACE
 
   PTP["PTP grandmaster — management / backhaul LAN<br/>every measuring host on the SAME grandmaster, never the 5G user plane"]
   PTP -.-> UE
   PTP -.-> EDGE
   PTP -.-> RANC
 
-  class LIDAR,ROSC,RENDER,DU,CU,CORE,ZR,EN,RANC,XAPP,ADMIN comp
+  class LIDAR,ROSC,RENDER,DU,CU,CORE,ZR,EN,RANC,XAPP,TRACE,ADMIN comp
   class SPINE spine
   class CSV,LOG store
   class PTP note
@@ -171,15 +178,15 @@ flowchart LR
   subgraph DUH["DU host — role: du"]
     direction TB
     ODU["OCUDU DU (odu), native<br/>du.mec-cast.yml: enable_json<br/>+ remote_control :8001"]
-    DC["du-collector<br/>WS :8001"]
-    ODU -->|"JSON metrics"| DC
+    DC["du-collector<br/>WS :8001 · trace :55610/udp"]
+    ODU -->|"JSON metrics, trace records"| DC
   end
 
   subgraph CUH["CU host — role: cu (may be the DU host)"]
     direction TB
     OCU["OCUDU CU (ocu), native<br/>cu.mec-cast.yml: enable_json<br/>+ remote_control :8011"]
-    CC["cu-collector<br/>WS :8011"]
-    OCU -->|"JSON metrics"| CC
+    CC["cu-collector<br/>WS :8011 · trace :55611/udp"]
+    OCU -->|"JSON metrics, trace records"| CC
   end
 
   subgraph EDGEH["Edge host — role: edge"]
@@ -194,6 +201,7 @@ flowchart LR
     ADM["mec-cast-admin<br/>:8099 control plane"]
     LOGS["logging service<br/>:8000, auto-migrate"]
     PG["postgres:16<br/>volume pgdata"]
+    TJ["trace-join<br/>:55620/udp, joins each<br/>packet's path (ADR-0016)"]
     RIC["near-RT RIC + E2 xApp (optional)<br/>e2term SCTP :36421"]
     LOGS --> PG
   end
@@ -205,11 +213,19 @@ flowchart LR
   DC -.->|"HTTP :8000 snapshots"| LOGS
   CC -.->|"HTTP :8000 snapshots"| LOGS
 
+  TAPS["packet taps, when TRACE_IFACE is set<br/>pkt-tap-ue, -du, -cu, -edge, on their role's host"]
+  TAPS -.->|"rows :55620/udp"| TJ
+  DC -.->|"rows :55620/udp"| TJ
+  CC -.->|"rows :55620/udp"| TJ
+  TJ -.->|"HTTP :8000"| LOGS
+
   LC -.->|"ws :8099 control"| ADM
   ED -.-> ADM
   DC -.-> ADM
   CC -.-> ADM
   RIC -.-> ADM
+  TAPS -.-> ADM
+  TJ -.-> ADM
   ODU -.->|"E2 · SCTP :36421"| RIC
   RIC -.->|"HTTP :8000"| LOGS
 
@@ -224,9 +240,11 @@ flowchart LR
   ED -.-> RUNS
   DC -.-> RUNS
   CC -.-> RUNS
+  TAPS -.-> RUNS
+  TJ -.-> RUNS
 
   class UEH,DUH,CUH,EDGEH,INFRAH host
-  class LC,ODU,DC,OCU,CC,ZR,ED,ADM,LOGS,PG,RIC,PTPU,RUNS svc
+  class LC,ODU,DC,OCU,CC,ZR,ED,ADM,LOGS,PG,RIC,TJ,TAPS,PTPU,RUNS svc
   class GM sync
 ```
 

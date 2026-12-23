@@ -10,7 +10,7 @@ First-party services that mec-cast depends on at runtime.
 The two are kept differently on purpose. The logging service releases
 independently: its `LogEntryCreate` schema is frozen and reusable by anything
 that emits logs, so it earns its own repository. The admin service does not —
-every protocol change touches the service and both node clients in the same
+every protocol change touches the service and its three node clients in the same
 commit, and a submodule would make that atomic change impossible. See
 [ADR-0007](../docs/architecture/adr/0007-websocket-control-plane.md).
 

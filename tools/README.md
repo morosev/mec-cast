@@ -164,7 +164,7 @@ Reading a run:
 import pandas as pd, json, pathlib
 run = pathlib.Path("runs/<run_id>")
 meta = json.loads((run / "run.json").read_text())
-edge = pd.read_csv(run / "edge" / "samples.csv")
+edge = pd.read_csv(run / "edge-0" / "samples.csv")
 edge["network_ms"] = edge["network_ns"] / 1e6
 ```
 

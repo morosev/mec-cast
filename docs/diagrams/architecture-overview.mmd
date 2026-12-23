@@ -12,7 +12,7 @@ flowchart LR
   classDef note fill:#FFFFFF,stroke:#B9BDC0,stroke-dasharray:3 3,color:#444C52
 
   subgraph UE["UE — robot compute"]
-    LIDAR["LiDAR sensor<br/>(synthetic source today)"]
+    LIDAR["LiDAR source<br/>synthetic, or a recorded dataset"]
     ROSC["ROS2 client<br/>stamps capture_ns, send_ns"]
     RENDER["ROS2 render node<br/>stamps process_done_ns · draws the result"]
     LIDAR --> ROSC
@@ -34,9 +34,10 @@ flowchart LR
 
   ADMIN["mec-cast-admin<br/>run control plane · WebSocket"]
 
-  subgraph RANS["RAN sources — one data model"]
+  subgraph RANS["RAN observability"]
     RANC["du-collector, cu-collector — JSON taps<br/>DU scheduler · CU PDCP KPIs"]
     XAPP["E2 xApp on the near-RT RIC<br/>KPM monitoring · run-scoped RC"]
+    TRACE["trace-join — packet tracing, ADR-0016<br/>joins the packet taps (UE, F1-U, N3, N6)<br/>with the DU's and CU's trace records"]
   end
   SPINE["mec-cast-telemetry — shared spine<br/>64-byte TimingEnvelope · DelayStats · clocks + PTP · lock-free recorder"]
   CSV["Per-frame CSV<br/>runs/&lt;RUN_ID&gt;/"]
@@ -49,6 +50,11 @@ flowchart LR
   CU -.->|"JSON · WS"| RANC
   DU <-.->|"E2 · KPM, RC"| XAPP
   XAPP -->|"ran-kpm/ · same data model"| CSV
+  RANC -.->|"DU and CU trace rows"| TRACE
+  UE -.->|"packet tap"| TRACE
+  CORE -.->|"packet taps · N3, N6"| TRACE
+  TRACE -->|"trace-join/ · each packet's path"| CSV
+  TRACE -->|"per-frame path delays"| LOG
 
   ROSC --- SPINE
   EN --- SPINE
@@ -63,13 +69,14 @@ flowchart LR
   ADMIN <-.-> RANC
   ADMIN <-.-> RENDER
   ADMIN <-.-> XAPP
+  ADMIN <-.-> TRACE
 
   PTP["PTP grandmaster — management / backhaul LAN<br/>every measuring host on the SAME grandmaster, never the 5G user plane"]
   PTP -.-> UE
   PTP -.-> EDGE
   PTP -.-> RANC
 
-  class LIDAR,ROSC,RENDER,DU,CU,CORE,ZR,EN,RANC,XAPP,ADMIN comp
+  class LIDAR,ROSC,RENDER,DU,CU,CORE,ZR,EN,RANC,XAPP,TRACE,ADMIN comp
   class SPINE spine
   class CSV,LOG store
   class PTP note

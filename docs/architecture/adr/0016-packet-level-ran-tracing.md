@@ -41,8 +41,9 @@ file of one layer, and none of them names a packet across layers.
    `trace-join` on the infra host (UDP 55620), which may lose them; losses are
    counted, and the files can be joined again afterwards.
 5. **One joiner, two modes** (`ran/trace-join`). It joins taps and CU-UP on
-   the fingerprint, and CU-UP and DU on direction, DRB and PDCP SN; it adds
-   packets up by application frame (RTPS writer and sequence number, RTP SSRC
+   the fingerprint, and CU-UP and DU on direction, F1-U TEID and PDCP SN, the
+   closest in time: each UE counts its own SNs, and the TEID names its bearer
+   to both sides. It adds packets up by application frame (RTPS writer and sequence number, RTP SSRC
    and timestamp). Live, it posts per-frame and per-second path delays to the
    logging service, as the RAN tap posts its reports. Offline, it gives the
    same rows from the files.

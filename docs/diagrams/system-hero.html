@@ -193,8 +193,8 @@
       <div class="row2">
         <div class="chip ue sm">
           <div class="t">LiDAR</div>
-          <div class="s">3D scan, 10 Hz</div>
-          <div class="m">PointCloud2</div>
+          <div class="s">synthetic or recorded</div>
+          <div class="m">PointCloud2, 10 Hz</div>
         </div>
         <div class="chip ue sm">
           <div class="t">Robotic arm</div>
@@ -215,7 +215,7 @@
       <div class="chip ue">
         <div class="t">5G modem — UE</div>
         <div class="s">dials OUT to the edge across the UPF</div>
-        <div class="m">uplink · NAT-traversed</div>
+        <div class="m">uplink under test</div>
       </div>
     </div>
   </div>
@@ -264,6 +264,10 @@
         <div class="t">E2 xApp · near-RT RIC</div>
         <div class="s">KPM · run-scoped PRB quota (RC)</div>
       </div>
+      <div class="chip tap sm">
+        <div class="t">Packet tracing · trace-join</div>
+        <div class="s">each packet's delay, slots and PRBs, UE to edge</div>
+      </div>
     </div>
   </div>
 
@@ -292,7 +296,7 @@
       </div>
       <div class="chip core">
         <div class="t">UPF</div>
-        <div class="s">user-plane forwarding — the NAT boundary the UE must dial out through</div>
+        <div class="s">user-plane forwarding — no multicast crosses it, so the UE dials out</div>
         <div class="m">N6 → data network</div>
       </div>
     </div>
@@ -370,9 +374,9 @@
 <div class="plane">
   <div class="lab">mec-cast-telemetry<span>SHARED MEASUREMENT PLANE</span></div>
   <div class="items">
-    <div class="it"><b>PTP · one grandmaster</b>every measuring host on the SAME root, management LAN — srsRAN and Open5GS carry no 5G-TSN</div>
+    <div class="it"><b>PTP · one grandmaster</b>every measuring host on the SAME root, management LAN — the 5G user plane carries no time sync</div>
     <div class="it"><b>TimingEnvelope · 64 B</b>capture_ns · send_ns · recv_ns · process_done_ns · seq · trace_id</div>
-    <div class="it"><b>network = recv − send</b>e2e = done − capture · Welford + exact windowed percentiles</div>
+    <div class="it"><b>network = recv − send</b>e2e = done − capture · codec times apart · exact windowed percentiles</div>
     <div class="it"><b>one RUN_ID</b>joins UE samples, DU and CU KPIs and edge samples in a single query</div>
   </div>
 </div>
@@ -380,7 +384,7 @@
 <div class="foot">
   <span><span class="k">Studies:</span> large-payload transport · teleoperation latency · peer and edge offload</span>
   <span><span class="k">Transport:</span> Zenoh over TCP or QUIC, or Fast DDS over UDP or TCP, per deployment; G-PCC coding both ways, per run; run.json records both</span>
-  <span><span class="k">RAN:</span> JSON tap + E2 xApp, one data model, correlated to application latency; RC control scoped to a run — E2 not yet lab-verified</span>
+  <span><span class="k">RAN:</span> JSON tap + E2 xApp, one data model; packets traced slot by slot; RC control scoped to a run — tracing and E2 not yet lab-verified</span>
   <span><span class="k">Return path:</span> processed cloud back to a UE renderer — a round trip stamped on one clock, so it needs no PTP</span>
   <span class="planned">robotic arm shown as intended deployment; results return to the UE today, but no actuation is commanded</span>
 </div>

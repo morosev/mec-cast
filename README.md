@@ -6,7 +6,7 @@
 [`system-hero.html`](docs/diagrams/system-hero.html)</sub>
 
 An **experimentation testbed for industrial communication over private 5G**,
-built on srsRAN and Open5GS. It exists to run real workloads across a real
+built on OCUDU (the successor of srsRAN Project) and Open5GS. It exists to run real workloads across a real
 radio network and study how they behave — so that design choices can be
 tested rather than argued.
 
@@ -61,6 +61,8 @@ on one machine: they show the method, not the speed of a real 5G network.
 - Synthetic LiDAR point clouds, seeded and reproducible frame for frame: ten
   shapes from a 16-beam room sweep to noise, with the point count and rate as
   the sweep knobs ([running an experiment](docs/guides/running-an-experiment.md)).
+- Recorded LiDAR datasets, converted once and replayed frame by frame as the
+  same workload ([datasets](datasets/README.md)).
 - Several LiDAR and renderer instances in one UE process
   (`LIDAR_INSTANCES`, `RENDER_INSTANCES`).
 - A return path: the edge sends its processed result back to a renderer on
@@ -85,6 +87,9 @@ on one machine: they show the method, not the speed of a real 5G network.
 - A 64-byte timing envelope on every frame: capture, send, receive and
   processed stamps on the PTP-disciplined clock, and a run id that joins
   every record ([timing model](docs/architecture/timing-model.md)).
+- Encoding and decoding times per frame on every node that codes, for G-PCC
+  and for video, shown apart from the rest in the dashboard
+  ([codec times](docs/architecture/timing-model.md#codec-times)).
 - A per-frame CSV on every node, and exact windowed percentiles in 2 s
   snapshots to PostgreSQL through the logging service, with a dashboard
   ([logging service](docs/operations/logging-submodule.md)).
@@ -97,6 +102,10 @@ on one machine: they show the method, not the speed of a real 5G network.
 - OCUDU's DU and CU metrics (scheduler, MAC, RLC, PHY; PDCP, NGAP, RRC)
   through a JSON tap beside each, normalised to one data model
   ([RAN data model](ran/schema/metrics.md)).
+- Every packet traced through the DU and the CU to the core: which transport
+  blocks, slots and PRBs carried it, its retransmissions, and each section's
+  delay, live per frame and in the run's files
+  ([ADR-0016](docs/architecture/adr/0016-packet-level-ran-tracing.md)).
 - An E2 xApp on the near-RT RIC, on the O-RAN SC RIC or FlexRIC: KPM
   monitoring, and a PRB quota through RC that is scoped to a run, recorded
   and always reverted ([ADR-0011](docs/architecture/adr/0011-run-scoped-ran-control.md),
@@ -155,8 +164,10 @@ Run `make help` for all targets.
 | 3 | **Telemetry** — the shared spine | [`telemetry/`](telemetry/README.md) |
 | 4 | **Logging service** (submodule) | [`services/logging/`](docs/operations/logging-submodule.md) |
 | 4.i | **Admin service** — run orchestration (in-repo) | [`services/admin/`](docs/operations/admin-service.md) |
-| 5 | **Third-party, extended** | [`third_party/`](third_party/README.md) — [webrtc](docs/guides/building-libwebrtc.md), [str0m](docs/architecture/str0m-profile.md), [G-PCC codec](docs/architecture/adr/0014-gpcc-point-cloud-codec.md) |
-| — | RAN metrics tap (srsRAN JSON) | [`ran/collector/`](ran/collector/README.md) |
+| 5 | **Third-party, extended** | [`third_party/`](third_party/README.md) — [webrtc](docs/guides/building-libwebrtc.md), [str0m](docs/architecture/str0m-profile.md), [G-PCC codec](docs/architecture/adr/0014-gpcc-point-cloud-codec.md), [OCUDU](third_party/README.md#ocudu) |
+| — | RAN metrics tap (OCUDU's JSON) and trace records, DU and CU | [`ran/collector/`](ran/collector/README.md) |
+| — | Packet tap — each IP packet at one interface | [`ran/pkt-tap/`](ran/pkt-tap/README.md) |
+| — | trace-join — each packet's path through the RAN | [`ran/trace-join/`](ran/trace-join/README.md) |
 | — | E2 xApp — KPM + RC on the near-RT RIC | [`ran/xapp/`](ran/xapp/README.md) |
 | — | RAN data model | [`ran/schema/`](ran/schema/metrics.md) |
 | — | Deployment | [`deploy/`](deploy/README.md) |
@@ -193,9 +204,10 @@ sources (a JSON tap and an E2 xApp), and why point clouds are coded with G-PCC.
 | Telemetry crate (+ PyO3, C ABI) | Working, tested |
 | ROS2 profile on Zenoh or Fast DDS | Working; netem e2e green on zenoh/tcp, dds/udp and dds/tcp; Fast DDS not yet lab-verified |
 | WebRTC profile → telemetry | Receiver (site 4) recording; verified end to end on macOS with synthetic video |
-| RAN metrics tap | UDP and WebSocket (srsRAN 25.04+) sources, normalised to `kpi.csv`; tested against fixtures and `ran-sim` (`make up-ran`); not yet verified on the lab DU and CU |
-| E2 xApp (KPM) | Implemented; e2e green against `ran-sim`; `osc` adapter brought up inside the real RIC runner; not yet verified against a srsRAN E2 agent |
-| RAN control (RC PRB quota) | Implemented, run-scoped ([ADR-0011](docs/architecture/adr/0011-run-scoped-ran-control.md)); e2e green against `ran-sim`; not yet lab-verified |
+| RAN metrics tap | Working against OCUDU 26.10's DU and CU on the [local 5G testbed](docs/guides/local-5g-ocudu.md); tested against fixtures and `ran-sim` (`make up-ran`); not yet verified on the lab DU and CU |
+| Packet-level RAN tracing | Working on the local 5G testbed, whose radio is simulated, for both profiles; e2e green without a radio (`make up-ran TRACE=1`); not yet run in the lab ([ADR-0016](docs/architecture/adr/0016-packet-level-ran-tracing.md)) |
+| E2 xApp (KPM) | KPM verified against OCUDU 26.10's E2 agent through oran-sc-ric, on the local 5G testbed before its DU/CU split; through FlexRIC, against its emulated gNB only; not yet lab-verified |
+| RAN control (RC PRB quota) | Implemented, run-scoped ([ADR-0011](docs/architecture/adr/0011-run-scoped-ran-control.md)); e2e green against `ran-sim`, and acknowledged by OCUDU on the local 5G testbed; not yet lab-verified |
 | Logging service submodule | Wired at `services/logging` |
 | Admin control plane | Wired at `services/admin`; `make up-admin`, page on :8099 |
 | str0m fork vendored | `third_party/str0m` (v0.21.0) |

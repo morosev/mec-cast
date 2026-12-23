@@ -9,7 +9,12 @@ code** — that is what keeps them from rotting:
 | ROS2 packages | [ros2/](../ros2/README.md) |
 | Client components | [clients/](../clients/README.md) |
 | MEC server components | [edge/](../edge/README.md) |
-| RAN metrics tap | [ran/collector/](../ran/collector/README.md) |
+| RAN metrics tap and trace records | [ran/collector/](../ran/collector/README.md) |
+| Packet taps | [ran/pkt-tap/](../ran/pkt-tap/README.md) |
+| Packet path through the RAN | [ran/trace-join/](../ran/trace-join/README.md) |
+| E2 xApp | [ran/xapp/](../ran/xapp/README.md) |
+| Analysis tools | [tools/](../tools/README.md) |
+| Recorded datasets | [datasets/](../datasets/README.md) |
 | Infra services (logging, admin) | [services/](../services/README.md) |
 | Third-party forks | [third_party/](../third_party/README.md) |
 | Deployment | [deploy/](../deploy/README.md) |
@@ -39,12 +44,18 @@ a run parameter.
 units still need verifying in the lab; [tools/](../tools/README.md) joins it
 to per-frame latency.
 
+**see where a packet or a frame waited in the 5G network** →
+[ran/trace-join](../ran/trace-join/README.md) — each section's delay, the slots
+and PRBs; [ADR-0016](architecture/adr/0016-packet-level-ran-tracing.md) for the
+design.
+
 **work on the media profile** → [architecture/str0m-profile.md](architecture/str0m-profile.md)
 — the client, the str0m relay, the wire contract and what each site records.
 
 **see or edit a diagram** → [diagrams/](diagrams/README.md) — editable
-Mermaid sources for the architecture and lab-deployment overviews, plus two
-detailed data-flow diagrams (measurement lifecycle and runtime topology).
+Mermaid sources for the architecture, lab-deployment and node-topology
+overviews, two detailed data-flow diagrams (measurement lifecycle and runtime
+topology), and the packet-tracing picture with its delay graph.
 
 **deploy, or update a deployment** →
 [operations/deploy-manual.md](operations/deploy-manual.md) — prerequisites,
@@ -63,7 +74,7 @@ terminal, tmux, the renderer.
 **run an experiment** → [guides/running-an-experiment.md](guides/running-an-experiment.md)
 
 **run the pipeline over a real 5G stack on one Ubuntu box** →
-[guides/local-5g-ocudu.md](guides/local-5g-ocudu.md) — OCUDU gNB, srsUE and
+[guides/local-5g-ocudu.md](guides/local-5g-ocudu.md) — OCUDU's DU and CU, srsUE and
 Open5GS over ZeroMQ, with mec-cast across the link, the metrics tap, the
 near-RT RIC, the xApp and RAN control; no SDR hardware.
 

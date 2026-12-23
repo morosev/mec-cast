@@ -1,15 +1,16 @@
 ---
 name: doc-sync
-description: Sync mec-cast documentation with the code, then optionally regenerate the slide deck, the Mermaid diagrams, and the one-picture system image. Use when asked to update/sync/refresh docs, after a batch of code changes, before a release or review, or when asked to update the PPT, diagrams or hero image. Runs code→docs by default; the visual outputs only when confirmed.
+description: Sync mec-cast documentation with the code, then optionally regenerate the slide deck, the Mermaid diagrams, the one-picture system image and the packet-tracing picture. Use when asked to update/sync/refresh docs, after a batch of code changes, before a release or review, or when asked to update the PPT, diagrams or hero image. Runs code→docs by default; the visual outputs only when confirmed.
 ---
 
 # doc-sync
 
-Keeps `docs/`, the component READMEs, the 11-slide deck, the Mermaid diagrams
-and the one-picture system image truthful about the code.
+Keeps `docs/`, the component READMEs, the 11-slide deck, the Mermaid diagrams,
+the one-picture system image and the packet-tracing picture truthful about the
+code.
 
 ```
-code → docs/_facts.yml → docs + READMEs → PPT → MMD → hero image
+code → docs/_facts.yml → docs + READMEs → PPT → MMD → hero + tracing pictures
 ```
 
 Each output derives from the one before it, never from the code directly. If a
@@ -21,7 +22,8 @@ fix it there first.
 > **How far should this sync go?**
 > 1. **Docs only** — code → facts → docs and READMEs
 > 2. **Docs + slides and diagrams** — 1, then the PPT and the `.mmd` files
-> 3. **Everything** — 1 and 2, plus the one-picture system image
+> 3. **Everything** — 1 and 2, plus the one-picture system image and the
+>    packet-tracing picture and graph
 
 Then run stages 1..N for the chosen tier. Two exceptions to asking:
 
@@ -32,8 +34,11 @@ Then run stages 1..N for the chosen tier. Two exceptions to asking:
   format.
 
 "Docs" means `docs/**` **and** the component READMEs (`telemetry/`, `ros2/`,
-`clients/`, `edge/`, `ran/collector/`, `deploy/`, `services/`,
-`services/admin/`, `third_party/`, `tools/`, and the root `README.md`).
+`clients/`, `edge/`, `ran/collector/`, `ran/xapp/`, `ran/pkt-tap/`,
+`ran/trace-join/`, `ran/trace/`, `ran/schema/`, `deploy/`, `datasets/`,
+`services/`, `services/admin/`, `third_party/`, `tools/`, `RELEASING.md` and
+the root `README.md`). `git ls-files '*.md'` is the full list; a component
+added since this line was written is in it.
 
 **Where a page belongs is written down** — `docs/README.md` carries a table
 whose "never contains" column is the half that does the work. Read it before
@@ -47,8 +52,9 @@ manual, or database access in the deploy manual, rebuilds the thing that was
 taken apart.
 
 `services/` now holds two different kinds of thing, and the distinction
-matters here: `services/logging/` and `third_party/str0m/` are **submodules** —
-never edit their contents; describe them from the outside. `services/admin/` is
+matters here: `services/logging/` is a **submodule**, as are the forks under
+`third_party/` (`str0m`, `webrtc/src`, `mpeg-pcc-tmc13`, `ocudu`) — never edit
+their contents here; describe them from the outside. `services/admin/` is
 **in-repo and owned**, so its README is a normal Stage 1 target like any other
 component's.
 
@@ -181,12 +187,12 @@ docs do not say, that is a Stage-1 gap — fix it there first.
 | 2 | Deployment — local | `deploy/compose/local.yml`, `deploy/README.md`, `guides/local-development.md` |
 | 3 | Deployment — lab | `deploy/lab/`, `operations/lab-topology.md`, `operations/deploy-manual.md` |
 | 4 | Infra services — logging and admin | `operations/logging-submodule.md`, `operations/admin-service.md`, `operations/admin-manual.md`, `services/README.md` |
-| 5 | ROS2 on the UE — client and renderer | `ros2/README.md`, `adr/0009-render-return-path.md` |
-| 6 | Edge | `ros2/README.md`, `telemetry/README.md` |
+| 5 | ROS2 on the UE — client and renderer | `ros2/README.md`, `adr/0009-render-return-path.md`, `timing-model.md` (codec times) |
+| 6 | Edge | `ros2/README.md`, `telemetry/README.md`, `timing-model.md` (codec times) |
 | 7 | Middleware — Zenoh or Fast DDS | `adr/0001-zenoh-over-dds.md`, `adr/0013-two-middlewares.md`, `architecture/middleware.md` |
 | 8 | Profile B — WebRTC through the relay, as built | `architecture/str0m-profile.md`, `clients/webrtc_native/README.md`, `edge/README.md`, ADR-0015 |
 | 9 | Profile B — three measuring points per frame | `architecture/str0m-profile.md`, `operations/admin-service.md`, `tools/README.md` |
-| 10 | RAN — two sources and run-scoped control | `ran/collector/README.md`, `ran/xapp/README.md`, `ran/schema/metrics.md`, ADR-0010, ADR-0011 |
+| 10 | RAN — observed, traced and controlled | `ran/collector/README.md`, `ran/xapp/README.md`, `ran/trace-join/README.md`, `ran/schema/metrics.md`, ADR-0010, ADR-0011, ADR-0016 |
 | 11 | Applications and future work | `research/README.md`, ADR-0011 |
 
 **Pair related components on one slide; add one only by decision.** Pairing
@@ -198,7 +204,7 @@ user chose to add slide 10 for it, after Profile B so that Profile B stays on
 8–9. `qa_pptx.py` pins `EXPECTED_SLIDES = 11` and `PROFILE_B_FIRST_SLIDE = 8`;
 a new slide inserted before 8 shifts Profile B and forces both constants, which
 is a content contract, not a formatting detail. Watch the word counts QA
-prints — slides 11 (234), 4 (232), 6 (200) and 5 (196) are the dense ones —
+prints: compare the slides with each other, not with a number written here,
 and revisit only if one visibly bursts.
 
 **Slides 1–7 must not mention WebRTC, str0m, SFU, libwebrtc, or "Profile B".**
@@ -207,7 +213,7 @@ this; do not weaken the check.
 
 ### Growth is your responsibility
 
-The 10 slides are stable, not frozen. When the system outgrows them, **notice
+The slides are stable, not frozen. When the system outgrows them, **notice
 it and argue the case** — never silently cram content in, never silently add a
 slide. Signals:
 
@@ -236,18 +242,19 @@ slide. A deck that looks right in the generator source frequently is not.
 
 ## Stage 3 — MMD (tier 2+)
 
-Four diagrams in `docs/diagrams/`. **`.mmd` is the source of truth**; any
+Five diagrams in `docs/diagrams/`. **`.mmd` is the source of truth**; any
 `.svg`/`.png` is a rendered artifact.
 
 | File | Mirrors | Artifacts | Update when |
 |---|---|---|---|
 | `architecture-overview.mmd` | PPT slide 1 | **none** — embedded as a fence in `docs/diagrams/README.md` | Components or top-level flow change |
 | `lab-deployment.mmd` | PPT slide 3 | **none** — embedded as a fence | Roles, hosts, ports, start order change |
+| `mec-cast-nodes.mmd` | — | **none** — embedded as a fence | Zones, node names, the planes between them change |
 | `dataflow-measurement-lifecycle.mmd` | — | `.png` + `.svg` | Timestamps, threads, queues, metric definitions change |
 | `dataflow-runtime-topology.mmd` | — | `.png` + `.svg` | Processes, ports, env vars, volumes change |
 
 The first two must stay consistent with their slides — update both or neither.
-They also exist **twice**: the `.mmd` file and a copy inside a ` ```mermaid `
+The first three also exist **twice**: the `.mmd` file and a copy inside a ` ```mermaid `
 fence in `docs/diagrams/README.md`. Edit both, or the rendered page drifts
 from the source.
 
@@ -263,13 +270,16 @@ This drives the format policy; do not "simplify" it away:
 
 ### Artifact policy
 
-- Keep every `.mmd` — 13 KB in total, and the source.
+- Keep every `.mmd`: it is the source.
 - Overview diagrams ship **no** image; the fence is the rendered copy.
 - Detailed diagrams ship **PNG** (GitHub) and **SVG** (print/papers).
 - The hero ships **two** PNGs: `system-hero.png` (2880×1620, slides and
   print) and `system-hero-web.png` (1600×900, ~346 KB, palette-quantised),
   which is the one embedded in the root README. **Never put the full-size
   file in a README** — it is the most-loaded page in the repo.
+- The tracing picture ships the same two sizes, `ran-tracing.png` and
+  `ran-tracing-web.png`. `ran-delays.svg` is the one committed SVG: it is drawn
+  without `<foreignObject>`, so GitHub shows it (`.gitignore` excepts it).
 - No film grain. It was added to hide gradient banding that was never
   actually observed, and cost +71% file size because noise defeats PNG
   compression.
@@ -324,11 +334,13 @@ downscaled preview, which misrepresents colour.
 
 ---
 
-## Stage 4 — hero image (tier 3 only)
+## Stage 4 — hero and tracing pictures (tier 3 only)
+
+### The hero
 
 One picture that explains the whole system to someone who will not read
 anything else. Source `docs/diagrams/system-hero.html`, output
-`docs/diagrams/system-hero.png` (3840×2160). **Edit the HTML, never the PNG.**
+`docs/diagrams/system-hero.png` (2880×1620). **Edit the HTML, never the PNG.**
 
 Rendered by headless Chromium (puppeteer, already present as a mermaid-cli
 dependency), so full CSS is available: gradients, soft shadows, rounded
@@ -338,7 +350,25 @@ geometry, real typography.
 bash .claude/skills/doc-sync/scripts/render_hero.sh
 ```
 
-### The design contract
+### The tracing picture and the delay graph
+
+Two pictures of one traced run, both embedded in the root README's "Where the
+delay accrues" and in `ran/trace-join/README.md`:
+
+| Picture | Source | Regenerate |
+|---|---|---|
+| `ran-tracing.png`, `ran-tracing-web.png` | `docs/diagrams/ran-tracing.html` | `bash .claude/skills/doc-sync/scripts/render_hero.sh 1.5 ran-tracing` |
+| `ran-delays.svg` | a run's `trace-join/frames.csv` | `python3 tools/ran_delays.py runs/<run_id>/trace-join/frames.csv --out docs/diagrams/ran-delays.svg` |
+
+- **The numbers in `ran-tracing.html` are typed by hand** from one run, the
+  same one as the graph. Never change one without the other, and never change
+  either without a run that gives the new numbers.
+- Update the picture when a stage, a join key or a measuring point changes in
+  `ran/trace-join` — its README's "Stages" table is the source.
+- Both must keep saying that the radio is simulated and the numbers show the
+  method. When a lab run exists, propose replacing them; do not mix the two.
+
+### The hero's design contract
 
 The reader is assumed to know O-RAN and ROS2 already. The picture's job is to
 be **recognised**, not explained — so it uses the names that audience expects
@@ -350,7 +380,7 @@ air gap at Uu drawn as radiated arcs:
 | Zone | Contains | Colour |
 |---|---|---|
 | UE site · robot | LiDAR, robotic arm, ROS 2 client, 5G modem | terracotta |
-| O-RAN · OCUDU | O-RU, DU (MAC scheduler), CU, du- and cu-collector | amber |
+| O-RAN · OCUDU | radio (USRP), DU (MAC scheduler), CU, du- and cu-collector, packet tracing, E2 xApp | amber |
 | 5G core · Open5GS | AMF/SMF, NRF/UDM/UDR, UPF | slate |
 | MEC edge | Zenoh router, edge ingest, CSV, PostgreSQL | sage |
 
@@ -426,7 +456,7 @@ Consistency between updates matters more than any single wording choice.
 
 **Framing — get this right before anything else.** mec-cast is an
 **experimentation testbed for industrial communication over private 5G**
-(srsRAN + Open5GS). It is *not* a latency-measurement engine. Precise
+(OCUDU + Open5GS). It is *not* a latency-measurement engine. Precise
 timestamping is one instrument among several — it is what makes the other
 findings trustworthy, not the reason the system exists.
 
@@ -456,7 +486,8 @@ marketing register, no "simply"/"just"/"easily", no exclamation marks.
 
 **Honesty about limits.** Say what is untested, unverified or unimplemented —
 plainly, once. `make test-legacy` covers signalling only; `ptp.reliable` is
-false in local dev. These statements are load-bearing; never quietly drop one
+false in local dev; delays from the local 5G testbed come from a simulated
+radio. These statements are load-bearing; never quietly drop one
 to make a section read better.
 
 **Rationale.** One clause on why, when the choice is non-obvious. Long-form
@@ -481,7 +512,7 @@ instead. Docs describe the current state.
 | 2 | `python .claude/skills/doc-sync/scripts/qa_pptx.py <deck>` | overflow, off-slide, content and exclusion rules |
 | 3 | `python .claude/skills/doc-sync/scripts/fence_check.py` | fences that are not diagrams, or whose graph or labels drift from their `.mmd` |
 | 3 | `bash docs/diagrams/render.sh` + view each changed image | broken edges, wrong fills, unreadable text |
-| 4 | `bash …/render_hero.sh` + view the PNG | text outside cards, invisible arrows, clipping |
+| 4 | `bash …/render_hero.sh` (and `… 1.5 ran-tracing`) + view the PNG | text outside cards, invisible arrows, clipping |
 
 `fence_check.py` exists because the overview diagrams are stored twice — as
 `.mmd` and as a fence in `docs/diagrams/README.md`. It checks three things,
@@ -521,7 +552,15 @@ ignore is worth less than no finding at all.
 
 ## Environment
 
-- Git and the toolchains live in WSL; run them there.
+- Work happens on macOS or in WSL; on Windows, run git and the toolchains
+  inside WSL.
+- **The gates need two Python packages** that no single venv is sure to have:
+  `facts_check.py` needs PyYAML and `qa_pptx.py` needs python-pptx. A gate that
+  exits 2 did not run; say so, never count it as a pass. A throwaway venv in
+  the scratch directory settles it: `python3 -m venv <dir> && <dir>/bin/pip
+  install pyyaml python-pptx`.
+- **`tools/`, `ran/py` and `ran/xapp` run on Python 3.8 in CI** (the RIC's
+  xApp runner). Never document or add a 3.9+ construct there.
 - Editing a `.sh` through the Windows mount strips its exec bit. Before
   committing: `chmod +x $(git ls-files '*.sh')`, then check
   `git diff --summary | grep mode`.

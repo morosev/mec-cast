@@ -1,7 +1,7 @@
 # mec-cast Platform Architecture
 
 mec-cast is an **experimentation testbed for industrial communication over
-private 5G**, built on srsRAN and Open5GS. It runs real workloads across a
+private 5G**, built on OCUDU and Open5GS. It runs real workloads across a
 real radio network so that design choices can be tested rather than argued.
 
 It is used to investigate large data transmission in industrial systems,
@@ -14,7 +14,7 @@ instrument that makes the other findings trustworthy, not the purpose.**
 Two workload profiles share one telemetry spine:
 
 - **Profile A — robotics (ROS2 + Zenoh or Fast DDS, [ADR-0013](adr/0013-two-middlewares.md)):** LiDAR point clouds from a UE
-  (robot compute + 5G modem) across an srsRAN/Open5GS lab network to a MEC
+  (robot compute + 5G modem) across an OCUDU/Open5GS lab network to a MEC
   edge server, optionally G-PCC coded both ways
   ([ADR-0014](adr/0014-gpcc-point-cloud-codec.md)).
 - **Profile B — media (WebRTC):** a patched-libwebrtc sender and receiver
@@ -58,17 +58,25 @@ ros2/             Single colcon workspace (see exception below)
   src/mec_cast_edge/          Zenoh ingest layer — runs on the edge
   src/mec_cast_render/        draws the edge's result — runs on the UE
   src/mec_cast_admin_client/  control-plane WebSocket client — all nodes
+  src/mec_cast_codec/         G-PCC encode and decode
+  src/mec_cast_ue/            the UE agent: N lidar + M render in one process
 telemetry/        Shared Rust crate + PyO3 bindings — the spine
-ran/collector/    the DU and CU metrics tap (OCUDU JSON, WebSocket or UDP)
+ran/collector/    the DU and CU metrics tap (OCUDU JSON) and their trace records
+ran/pkt-tap/      records each IP packet at one interface: UE, F1-U, N3, N6
+ran/trace-join/   joins taps, DU and CU into each packet's path (ADR-0016)
+ran/trace/        the trace record format and packet fingerprint, with vectors
 ran/xapp/         E2 xApp: KPM monitoring + RC control (ADR-0010, ADR-0011)
 ran/py/           the RAN data model: normalisers shared by the xApp and tools
 ran/schema/       metric catalogue + the vectors both normalisers test against
-ran/sim/          ran-sim: a DU's metrics and an E2 feed, without a RAN
+ran/sim/          ran-sim: a DU's metrics and an E2 feed, without a RAN;
+                  trace-sim: the exporter's and the taps' records
 services/logging/ Logging service (submodule)
 services/admin/   Admin service: run orchestration (in-repo)
 third_party/      Vendored forks, excluded from workspace + build contexts
   webrtc/src        forked libwebrtc (submodule) + gclient glue
   str0m             forked str0m (submodule) — sans-IO WebRTC library
+  mpeg-pcc-tmc13    forked G-PCC codec (submodule)
+  ocudu             forked OCUDU (submodule) — the DU and CU, with the trace exporter
 deploy/           Dockerfiles, compose topologies, lab roles, PTP configs
 tests/            Cross-component e2e; legacy shell harness
 scripts/          bootstrap, release, experiment runner
@@ -114,16 +122,20 @@ nothing else in the repo.
 
 Derived metrics per sample: `network = recv − send`,
 `e2e = process_done − capture`, `processing = process_done − recv`,
-`sender = send − capture`.
+`sender = send − capture`. Nodes that code also record `encode_ns` and
+`decode_ns`; which delay each falls in:
+[codec times](timing-model.md#codec-times).
 
 ## Data routing
 
 | Data | Destination | Why |
 |---|---|---|
 | Per-frame samples | `runs/<run_id>/<site>/samples.csv` | firehose; analyzed with pandas; Parquet later |
-| 2 s aggregated snapshots | logging service (`service=mec-cast-{pub,edge,ran}`) | queryable in Postgres (`context` JSONB) |
+| 2 s aggregated snapshots | logging service (`service=mec-cast-{pub,edge,render,media}`) | queryable in Postgres (`context` JSONB) |
 | RAN KPIs | `runs/<run_id>/ran-du/` and `ran-cu/` (JSON taps) and `ran-kpm/` (E2 xApp): `kpi.csv` normalised, raw reports beside it | joined to per-frame latency by time (`tools/ran_join.py`) |
 | RAN KPIs, live | logging service (`service=mec-cast-ran` / `mec-cast-ran-kpm`, `context.kpi` raw + `context.norm`) | joined to app latency by `trace_id` |
+| Packet trace | on each host, `pkt-<site>/packets.csv`, `ran-du/` and `ran-cu/trace.rtr.zst`, `ran-du/pdus.csv`; joined on the infra host, `trace-join/` | every packet's stages, slots and PRBs (ADR-0016) |
+| Packet trace, live | logging service (`service=mec-cast-ran-trace`, `context.norm`) | per-frame and per-second path delays in the dashboard |
 | RAN control | `ran-kpm/control.csv` + logging `context.control` | every action and its outcome, on the measurement clock (ADR-0011) |
 
 `trace_id = RUN_ID` (one UUID per experiment run) joins everything across
@@ -163,24 +175,24 @@ Cross-machine one-way metrics are only meaningful with synchronized clocks:
   not matter; **the shared grandmaster is the invariant**, and it is the one
   thing no per-host check can confirm — see
   [timing-model.md](timing-model.md). The 5G user plane cannot carry sync —
-  srsRAN/Open5GS implement no 5G-TSN (DS-TT/NW-TT).
+  the lab's 5G system has no 5G-TSN bridge (DS-TT/NW-TT).
 - **Local dev (containers on one host):** all containers share the kernel
   clock, so deltas are valid; `ptp.reliable=false` is recorded honestly.
 - Analysis must gate on the recorded `ptp` field, not assume.
 
 ## RAN observability
 
-The RAN runs srsRAN Project with the O-RAN functional split — **O-CU**
+The RAN runs OCUDU, the successor of srsRAN Project, with the O-RAN
+functional split — **O-CU**
 (RRC / PDCP) and **O-DU** (RLC / MAC / upper PHY). The MAC scheduler lives
 in the O-DU, and it is the scheduler that decides when this UE may
 transmit — which is why its KPIs are the ones worth correlating against
 application latency. The radio is a USRP driven over UHD, not a 7.2
 fronthaul O-RU.
 
-- **Phase RAN-1 (implemented):** `ran/collector` reads srsRAN's JSON
-  metrics over either transport srsRAN has used — the UDP push of
-  `metrics: {addr, port}` (≤ 24.x) or the `remote_control` WebSocket
-  (25.04+, and OCUDU) — chosen by `RAN_METRICS_SOURCE=udp|ws|auto`. It stamps
+- **Phase RAN-1 (implemented):** `ran/collector` reads OCUDU's JSON
+  metrics from the `remote_control` WebSocket, or the UDP push of srsRAN
+  releases up to 24.x — chosen by `RAN_METRICS_SOURCE=udp|ws|auto`. It stamps
   arrivals, keeps the report's own timestamp, and forwards KPI objects
   leniently (schema drift-proof) to the logging service. One runs beside each
   of OCUDU's DU and CU (`RAN_NODE=du|cu`), each with its own run folder.
@@ -194,20 +206,29 @@ fronthaul O-RU.
   reports kept beside them.
   A Rust and a Python normaliser are held together by `vectors.json`;
   `tools/ran_join.py` joins either source to the per-frame latency.
-- **Phase RAN-2 (implemented, not yet lab-verified, [ADR-0010](adr/0010-two-ran-sources.md)):**
+- **Phase RAN-2 (verified on the local 5G testbed, not yet in the lab, [ADR-0010](adr/0010-two-ran-sources.md)):**
   an E2 xApp (`ran/xapp`) on the O-RAN SC near-RT RIC, *beside* the tap — a
   RIC-agnostic core of capabilities over an `E2Port`, with an `osc` adapter
   inside the RIC's xApp runner and a `sim` adapter against `ran-sim`. It
   reports E2SM-KPM as `service=mec-cast-ran-kpm`; the admin compares its UE
   throughput with the tap's (`WF_RAN_SOURCES_DISAGREE`).
-- **Phase RAN-3 (implemented, not yet lab-verified, [ADR-0011](adr/0011-run-scoped-ran-control.md)):**
+- **Phase RAN-3 (verified on the local 5G testbed, not yet in the lab, [ADR-0011](adr/0011-run-scoped-ran-control.md)):**
   E2SM-RC slice-level PRB quota as a run's `ran_policy` — scoped to the run,
   every action recorded in `ran-kpm/control.csv`, always reverted.
+- **Packet-level tracing (working on the local 5G testbed, not yet run in the
+  lab, [ADR-0016](adr/0016-packet-level-ran-tracing.md)):** the metrics above
+  say how the radio was; tracing says where one packet waited. Packet taps
+  (`ran/pkt-tap`) see it at the UE, F1-U, N3 and N6; an exporter in our OCUDU
+  fork reports its transport blocks in the DU and its PDCP step in the CU;
+  `ran/trace-join` joins them per packet and per frame. The segments and their
+  clocks: [timing model](timing-model.md#stamps-along-the-ran-path).
+
+  ![A point cloud's way through the 5G path, its measuring points and each section's delay](../diagrams/ran-tracing-web.png)
 
 ## Local development topology (no hardware)
 
-Everything ROS runs in containers (`deploy/docker/ros.Dockerfile`, host WSL Ubuntu
-is not a ROS2 target platform):
+Everything ROS runs in containers (`deploy/docker/ros.Dockerfile`; the development
+hosts, macOS and WSL Ubuntu, are not ROS2 target platforms):
 
 ```
 zenoh-router | dds-discovery ◄── publisher (+ netem sidecar: delay/jitter/loss) ──► edge
@@ -220,22 +241,22 @@ zenoh-router | dds-discovery ◄── publisher (+ netem sidecar: delay/jitter/
 - Test vectors are deterministic seeded synthetic clouds
   (`mec_cast_lidar_client`: seed, num_points, rate_hz, pattern) so runs
   are reproducible and payload size is a controlled experiment variable.
-  Four patterns — `uniform_cube`, `sphere`, `lidar_scan`, `rotating_plane` —
-  voxel-compress between 1.2x and 6.6x, so the shape also selects how much
-  the return path carries.
+  Ten patterns voxel-compress between 1.4x and 23.5x, so the shape also
+  selects how much the return path carries; an eleventh, `dataset`, replays a
+  recorded LiDAR dataset.
 - Test tiers: `cargo test --workspace` (pure logic) → in-container
   `colcon test` (node logic over the active RMW) → host `pytest tests/e2e`
   (full topology + netem + logging assertions).
 
 ## Profile independence
 
-`ros2/*`, `edge/media-relay`, `clients/webrtc_native` and `ran/collector` depend on
+`ros2/*`, `edge/media-relay`, `clients/webrtc_native` and the `ran/` crates depend on
 `telemetry/`; profiles never import each other. Shared artifacts are only:
 the envelope wire format, the CSV schema, and the logging `context` shape.
 Runs from both profiles land in the same Postgres and the same notebooks,
 distinguished by `service` and `modality`.
 
 Vendored third-party forks live under `third_party/` (`webrtc/src`,
-`str0m`, `mpeg-pcc-tmc13`) and are excluded from the root Cargo workspace;
+`str0m`, `mpeg-pcc-tmc13`, `ocudu`) and are excluded from the root Cargo workspace;
 only the codec and str0m enter docker build contexts. The clients use
 libwebrtc prebuilt, from the fork's GitHub releases.

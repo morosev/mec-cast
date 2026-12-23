@@ -4,8 +4,8 @@
 
 | Role | Runs | Deploy |
 |---|---|---|
-| **infra** | Admin service (:8099) + logging service + PostgreSQL; optionally a near-RT RIC — oran-sc-ric or FlexRIC, one at a time — and the E2 xApp (ADR-0010, ADR-0012) | `bash deploy/lab/deploy.sh infra user@host`; the RIC by hand: `bash deploy/lab/ric/oran-sc-ric.sh up` then `oran-sc-ric.sh xapp`, or the same with `flexric.sh` |
-| **edge** | Zenoh router + ROS2 ingest node | `bash deploy/lab/deploy.sh edge user@host` |
+| **infra** | Admin service (:8099) + logging service + PostgreSQL + trace-join (:55620/udp, ADR-0016); optionally a near-RT RIC — oran-sc-ric or FlexRIC, one at a time — and the E2 xApp (ADR-0010, ADR-0012) | `bash deploy/lab/deploy.sh infra user@host`; the RIC by hand: `bash deploy/lab/ric/oran-sc-ric.sh up` then `oran-sc-ric.sh xapp`, or the same with `flexric.sh` |
+| **edge** | Zenoh router or Fast DDS Discovery Server + ROS2 ingest node | `bash deploy/lab/deploy.sh edge user@host` |
 | **ue** | LiDAR + ROS2 client node, behind the 5G modem | `bash deploy/lab/deploy.sh ue user@host` |
 | **du** | RAN metrics collector beside OCUDU's DU (`odu`), which drives the USRP | `bash deploy/lab/deploy.sh du user@host` |
 | **cu** | RAN metrics collector beside OCUDU's CU (`ocu`); may share the DU's host | `bash deploy/lab/deploy.sh cu user@host` |

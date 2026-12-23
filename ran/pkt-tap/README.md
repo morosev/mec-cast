@@ -124,7 +124,7 @@ are OR'ed, and an empty filter records every IP packet.
 | Term | Records |
 |---|---|
 | `udp`, `udp:7411`, `udp:7400-7600` | UDP with either port in the range; with no range, all UDP |
-| `tcp`, `tcp:7447`, `tcp:LO-HI` | The same for TCP |
+| `tcp`, `tcp:7448`, `tcp:LO-HI` | The same for TCP |
 | `gtpu` | Every GTP-U packet (N3, F1-U) |
 
 - **Matching.** A port term matches the traced packet *or* the outer UDP of
@@ -139,7 +139,7 @@ are OR'ed, and an empty filter records every IP packet.
   behind it, or sent before the tap started.
 
 `udp:7400-7600,gtpu` suits ROS 2 on the default DDS domain, and
-`udp:7400-7600,tcp:7447,gtpu` adds Zenoh. For WebRTC, give the relay's UDP
+`udp:7400-7600,tcp:7448,gtpu` adds Zenoh. For WebRTC, give the relay's UDP
 port.
 
 ## Run
