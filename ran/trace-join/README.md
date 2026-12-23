@@ -19,6 +19,12 @@ How they join:
 The result is each packet's time at every stage it passed, and the delay
 between consecutive stages.
 
+![A point cloud's way through the 5G path, its measuring points and each section's delay](../../docs/diagrams/ran-tracing-web.png)
+
+The same delays [compared](../../docs/diagrams/ran-delays.svg), and
+[how to draw them](../../tools/README.md) for another run. Both are from the
+local testbed, whose radio is simulated: the method, not a 5G network's speed.
+
 It runs in two modes, which give the same rows.
 
 **Live**, on the infra host (compose service `trace-join`, profile `trace`

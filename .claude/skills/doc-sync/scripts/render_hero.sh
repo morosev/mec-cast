@@ -1,7 +1,8 @@
 #!/bin/bash
-# Render docs/diagrams/system-hero.html to two PNGs.
+# Render docs/diagrams/system-hero.html, or another picture drawn as it is
+# (NAME.html, 1920x1080), to two PNGs.
 #
-#   bash .claude/skills/doc-sync/scripts/render_hero.sh [scale]
+#   bash .claude/skills/doc-sync/scripts/render_hero.sh [scale] [name]
 #
 #   system-hero.png      full quality (default 1.5x = 2880x1620) — slides, print
 #   system-hero-web.png  1600px wide, quantised — embedded in README.md
@@ -23,9 +24,10 @@ command -v node >/dev/null || { echo "ERROR: node not on PATH (source nvm)"; exi
 
 REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"
 BUILD_DIR="$HOME/.deckbuild"
-SRC="$REPO/docs/diagrams/system-hero.html"
-OUT="$REPO/docs/diagrams/system-hero.png"
-WEB="$REPO/docs/diagrams/system-hero-web.png"
+NAME="${2:-system-hero}"
+SRC="$REPO/docs/diagrams/$NAME.html"
+OUT="$REPO/docs/diagrams/$NAME.png"
+WEB="$REPO/docs/diagrams/$NAME-web.png"
 SCALE="${1:-1.5}"
 WEB_WIDTH=1600
 

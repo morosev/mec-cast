@@ -40,6 +40,20 @@ More detail: [architecture overview and lab deployment](docs/diagrams/README.md)
 [measurement lifecycle](docs/diagrams/dataflow-measurement-lifecycle.png) and
 [runtime topology](docs/diagrams/dataflow-runtime-topology.png).
 
+## Where the delay accrues
+
+[![A point cloud's way through the 5G path: the measuring points and each section's delay](docs/diagrams/ran-tracing-web.png)](docs/diagrams/ran-tracing.png)
+
+Packet tracing follows every packet of a point cloud or video frame from the
+UE through the DU, the CU and the core to the edge, and back. It gives the
+delay of each section, and the radio slots and PRBs each packet used
+([trace-join](ran/trace-join/README.md),
+[ADR-0016](docs/architecture/adr/0016-packet-level-ran-tracing.md)). The same
+delays [compared on one scale](docs/diagrams/ran-delays.svg).
+
+The numbers are from the local testbed, with a simulated radio and everything
+on one machine: they show the method, not the speed of a real 5G network.
+
 ## Features
 
 **Workloads**

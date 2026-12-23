@@ -121,6 +121,21 @@ several frames is split, not to scale; a red outline is a failed transmission;
 grey carried no known frame. It needs the `frame` column, which only the
 offline trace-join writes.
 
+## ran_delays.py — where a frame's time goes, section by section
+
+```bash
+python3 tools/ran_delays.py runs/<run_id>/trace-join/frames.csv --out delays.svg
+```
+
+Draws the time between neighbouring measuring points of the 5G path, uplink
+and downlink, from trace-join's `frames.csv`. It takes each frame's last
+packet, so a frame's sections add up to its whole way. The sections differ by
+five orders of magnitude, so each is a dot (median) on a line (p5 to p95) over
+a logarithmic axis; the strip above each panel shows the same time to scale.
+Frames not seen at every point are left out. Example:
+[ran-delays.svg](../docs/diagrams/ran-delays.svg). Standard library only.
+Tested in `ran/py/tests`.
+
 ## lidar_dataset.py — a recorded lidar dataset into the replay format
 
 ```bash

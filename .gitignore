@@ -26,6 +26,8 @@ datasets/*
 # what GitHub can display; SVG is only needed for print or a paper and is
 # regenerated on demand with `bash docs/diagrams/render.sh --svg`.
 docs/diagrams/*.svg
+# Not Mermaid: plain SVG text, which GitHub does display (tools/ran_delays.py).
+!docs/diagrams/ran-delays.svg
 
 # Python
 __pycache__/

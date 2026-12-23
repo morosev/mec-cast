@@ -32,6 +32,9 @@ SVG is generated on demand for print and is not committed.
 | `system-hero.html` | source | the one-picture overview |
 | `system-hero.png` | 2880×1620 | slides, print |
 | `system-hero-web.png` | 1600×900, 346 KB | embedded in the root README |
+| `ran-tracing.html` | source | how a packet is traced through the 5G path, with each section's delay |
+| `ran-tracing.png`, `ran-tracing-web.png` | 2880×1620, 1600×900 | slides and print; embedded in the root and trace-join READMEs |
+| `ran-delays.svg` | vector | the same run's delays compared, by [`tools/ran_delays.py`](../../tools/README.md) |
 
 Two hero files on purpose: the root README is the most-loaded page in the
 repo and should not pull a multi-megabyte image. Never swap the full-size one
@@ -50,6 +53,10 @@ bash docs/diagrams/render.sh
 
 ```bash
 bash .claude/skills/doc-sync/scripts/render_hero.sh
+```
+
+```bash
+bash .claude/skills/doc-sync/scripts/render_hero.sh 1.5 ran-tracing
 ```
 
 Needs `@mermaid-js/mermaid-cli` (which brings its own Chromium). The two

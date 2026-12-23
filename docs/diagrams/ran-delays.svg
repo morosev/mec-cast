@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="826" viewBox="0 0 1180 826" font-family="Arial, sans-serif"><rect width="1180" height="826" fill="white"/>
+<text x="24.0" y="36.0" font-size="20" fill="#23201D" font-weight="bold">Where a point cloud's time goes on the 5G path</text>
+<text x="24.0" y="58.0" font-size="13" fill="#6A645C">Dot: median. Line: p5 to p95. Each step to the right is ten times longer.</text>
+<circle cx="29.0" cy="78" r="5" fill="#00a888"/>
+<text x="39.0" y="82.0" font-size="12" fill="#6A645C">end hosts</text>
+<circle cx="122.4" cy="78" r="5" fill="#e2621b"/>
+<text x="132.4" y="82.0" font-size="12" fill="#6A645C">radio: queue and air</text>
+<circle cx="288.4" cy="78" r="5" fill="#257de0"/>
+<text x="298.4" y="82.0" font-size="12" fill="#6A645C">inside DU and CU</text>
+<circle cx="428.0" cy="78" r="5" fill="#4a3aa7"/>
+<text x="438.0" y="82.0" font-size="12" fill="#6A645C">5G core</text>
+<text x="24.0" y="122.0" font-size="16" fill="#23201D" font-weight="bold">Uplink</text>
+<text x="90.0" y="122.0" font-size="13" fill="#6A645C">266 ms per frame (median of 1,656); 99 % of it: Waiting in the UE for radio grants</text>
+<rect x="24.00" y="136.0" width="0.39" height="14" fill="#00a888"><title>App to the UE's 5G interface: 0.03 %</title></rect>
+<rect x="24.39" y="136.0" width="1116.58" height="14" fill="#e2621b"><title>Waiting in the UE for radio grants: 99 %</title></rect>
+<rect x="1141.97" y="136.0" width="9.35" height="14" fill="#e2621b"><title>Arriving over the air, piece by piece: 0.91 %</title></rect>
+<rect x="1152.32" y="136.0" width="0.04" height="14" fill="#257de0"><title>DU sends it on: &lt;0.01 %</title></rect>
+<rect x="1152.36" y="136.0" width="0.18" height="14" fill="#257de0"><title>F1-U link to the CU: 0.02 %</title></rect>
+<rect x="1152.54" y="136.0" width="0.01" height="14" fill="#257de0"><title>CU: PDCP: &lt;0.01 %</title></rect>
+<rect x="1152.55" y="136.0" width="0.02" height="14" fill="#257de0"><title>CU sends it on: &lt;0.01 %</title></rect>
+<rect x="1152.57" y="136.0" width="3.43" height="14" fill="#4a3aa7"><title>Core: UPF: 0.30 %</title></rect>
+<text x="24.0" y="164.0" font-size="11" fill="#6A645C">the same time, to scale</text>
+<text x="1022.0" y="164.0" font-size="11" fill="#6A645C" text-anchor="end">median</text>
+<text x="1156.0" y="164.0" font-size="11" fill="#6A645C" text-anchor="end">share of the time</text>
+<line x1="392.0" y1="172.0" x2="392.0" y2="444.0" stroke="#E3DDD3"/>
+<text x="392.0" y="460.0" font-size="11" fill="#6A645C" text-anchor="middle">1 µs</text>
+<line x1="485.3" y1="172.0" x2="485.3" y2="444.0" stroke="#E3DDD3"/>
+<text x="485.3" y="460.0" font-size="11" fill="#6A645C" text-anchor="middle">10 µs</text>
+<line x1="578.7" y1="172.0" x2="578.7" y2="444.0" stroke="#E3DDD3"/>
+<text x="578.7" y="460.0" font-size="11" fill="#6A645C" text-anchor="middle">100 µs</text>
+<line x1="672.0" y1="172.0" x2="672.0" y2="444.0" stroke="#E3DDD3"/>
+<text x="672.0" y="460.0" font-size="11" fill="#6A645C" text-anchor="middle">1 ms</text>
+<line x1="765.3" y1="172.0" x2="765.3" y2="444.0" stroke="#E3DDD3"/>
+<text x="765.3" y="460.0" font-size="11" fill="#6A645C" text-anchor="middle">10 ms</text>
+<line x1="858.7" y1="172.0" x2="858.7" y2="444.0" stroke="#E3DDD3"/>
+<text x="858.7" y="460.0" font-size="11" fill="#6A645C" text-anchor="middle">100 ms</text>
+<line x1="952.0" y1="172.0" x2="952.0" y2="444.0" stroke="#E3DDD3"/>
+<text x="952.0" y="460.0" font-size="11" fill="#6A645C" text-anchor="middle">1 s</text>
+<text x="24.0" y="190.0" font-size="13" fill="#23201D">App to the UE's 5G interface</text>
+<text x="24.0" y="203.0" font-size="10" fill="#6A645C">app → UE</text>
+<g><title>App to the UE's 5G interface (app → UE): p5 90 µs, median 115 µs, p95 187 µs</title><rect x="392" y="172.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="574.5" y1="189.0" x2="604.1" y2="189.0" stroke="#00a888" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="584.3" cy="189.0" r="7" fill="#00a888" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="193.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">115 µs</text>
+<text x="1156.0" y="193.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">0.03 %</text>
+<text x="24.0" y="224.0" font-size="13" fill="#23201D">Waiting in the UE for radio grants</text>
+<text x="24.0" y="237.0" font-size="10" fill="#6A645C">UE → DU first</text>
+<g><title>Waiting in the UE for radio grants (UE → DU first): p5 139 ms, median 262 ms, p95 783 ms</title><rect x="392" y="206.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="872.0" y1="223.0" x2="942.1" y2="223.0" stroke="#e2621b" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="897.7" cy="223.0" r="7" fill="#e2621b" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="227.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="bold">262 ms</text>
+<text x="1156.0" y="227.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="bold">99 %</text>
+<text x="24.0" y="258.0" font-size="13" fill="#23201D">Arriving over the air, piece by piece</text>
+<text x="24.0" y="271.0" font-size="10" fill="#6A645C">DU first → DU done</text>
+<g><title>Arriving over the air, piece by piece (DU first → DU done): p5 2.0 ms, median 3.1 ms, p95 6.1 ms</title><rect x="392" y="240.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="700.3" y1="257.0" x2="745.2" y2="257.0" stroke="#e2621b" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="717.7" cy="257.0" r="7" fill="#e2621b" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="261.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">3.1 ms</text>
+<text x="1156.0" y="261.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">0.91 %</text>
+<text x="24.0" y="292.0" font-size="13" fill="#23201D">DU sends it on</text>
+<text x="24.0" y="305.0" font-size="10" fill="#6A645C">DU done → F1-U</text>
+<g><title>DU sends it on (DU done → F1-U): p5 7.3 µs, median 9.5 µs, p95 25 µs</title><rect x="392" y="274.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="472.8" y1="291.0" x2="521.9" y2="291.0" stroke="#257de0" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="483.1" cy="291.0" r="7" fill="#257de0" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="295.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">9.5 µs</text>
+<text x="1156.0" y="295.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">&lt;0.01 %</text>
+<text x="24.0" y="326.0" font-size="13" fill="#23201D">F1-U link to the CU</text>
+<text x="24.0" y="339.0" font-size="10" fill="#6A645C">F1-U → CU in</text>
+<g><title>F1-U link to the CU (F1-U → CU in): p5 23 µs, median 50 µs, p95 105 µs</title><rect x="392" y="308.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="519.9" y1="325.0" x2="580.8" y2="325.0" stroke="#257de0" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="550.6" cy="325.0" r="7" fill="#257de0" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="329.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">50 µs</text>
+<text x="1156.0" y="329.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">0.02 %</text>
+<text x="24.0" y="360.0" font-size="13" fill="#23201D">CU: PDCP</text>
+<text x="24.0" y="373.0" font-size="10" fill="#6A645C">CU in → CU out</text>
+<g><title>CU: PDCP (CU in → CU out): p5 2.0 µs, median 2.8 µs, p95 7.7 µs</title><rect x="392" y="342.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="420.9" y1="359.0" x2="474.8" y2="359.0" stroke="#257de0" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="433.6" cy="359.0" r="7" fill="#257de0" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="363.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">2.8 µs</text>
+<text x="1156.0" y="363.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">&lt;0.01 %</text>
+<text x="24.0" y="394.0" font-size="13" fill="#23201D">CU sends it on</text>
+<text x="24.0" y="407.0" font-size="10" fill="#6A645C">CU out → N3</text>
+<g><title>CU sends it on (CU out → N3): p5 3.5 µs, median 4.7 µs, p95 12 µs</title><rect x="392" y="376.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="443.3" y1="393.0" x2="492.2" y2="393.0" stroke="#257de0" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="454.4" cy="393.0" r="7" fill="#257de0" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="397.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">4.7 µs</text>
+<text x="1156.0" y="397.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">&lt;0.01 %</text>
+<text x="24.0" y="428.0" font-size="13" fill="#23201D">Core: UPF</text>
+<text x="24.0" y="441.0" font-size="10" fill="#6A645C">N3 → N6</text>
+<g><title>Core: UPF (N3 → N6): p5 39 µs, median 49 µs, p95 94 µs</title><rect x="392" y="410.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="540.1" y1="427.0" x2="576.1" y2="427.0" stroke="#4a3aa7" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="550.0" cy="427.0" r="7" fill="#4a3aa7" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="431.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">49 µs</text>
+<text x="1156.0" y="431.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">0.30 %</text>
+<text x="24.0" y="506.0" font-size="16" fill="#23201D" font-weight="bold">Downlink</text>
+<text x="112.0" y="506.0" font-size="13" fill="#6A645C">22.0 ms per frame (median of 1,668); 62 % of it: F1-U link and the DU's queue</text>
+<rect x="24.00" y="520.0" width="4.61" height="14" fill="#00a888"><title>Edge app to N6: 0.50 %</title></rect>
+<rect x="29.61" y="520.0" width="15.48" height="14" fill="#4a3aa7"><title>Core: UPF: 1 %</title></rect>
+<rect x="46.09" y="520.0" width="2.89" height="14" fill="#257de0"><title>N3 link to the CU: 0.26 %</title></rect>
+<rect x="48.98" y="520.0" width="0.92" height="14" fill="#257de0"><title>CU: PDCP: 0.08 %</title></rect>
+<rect x="49.90" y="520.0" width="1.07" height="14" fill="#257de0"><title>CU sends it on: 0.09 %</title></rect>
+<rect x="50.97" y="520.0" width="700.00" height="14" fill="#e2621b"><title>F1-U link and the DU's queue: 62 %</title></rect>
+<rect x="751.97" y="520.0" width="403.03" height="14" fill="#e2621b"><title>Over the air, to the UE's interface: 36 %</title></rect>
+<text x="24.0" y="548.0" font-size="11" fill="#6A645C">the same time, to scale</text>
+<text x="1022.0" y="548.0" font-size="11" fill="#6A645C" text-anchor="end">median</text>
+<text x="1156.0" y="548.0" font-size="11" fill="#6A645C" text-anchor="end">share of the time</text>
+<line x1="392.0" y1="556.0" x2="392.0" y2="794.0" stroke="#E3DDD3"/>
+<text x="392.0" y="810.0" font-size="11" fill="#6A645C" text-anchor="middle">1 µs</text>
+<line x1="485.3" y1="556.0" x2="485.3" y2="794.0" stroke="#E3DDD3"/>
+<text x="485.3" y="810.0" font-size="11" fill="#6A645C" text-anchor="middle">10 µs</text>
+<line x1="578.7" y1="556.0" x2="578.7" y2="794.0" stroke="#E3DDD3"/>
+<text x="578.7" y="810.0" font-size="11" fill="#6A645C" text-anchor="middle">100 µs</text>
+<line x1="672.0" y1="556.0" x2="672.0" y2="794.0" stroke="#E3DDD3"/>
+<text x="672.0" y="810.0" font-size="11" fill="#6A645C" text-anchor="middle">1 ms</text>
+<line x1="765.3" y1="556.0" x2="765.3" y2="794.0" stroke="#E3DDD3"/>
+<text x="765.3" y="810.0" font-size="11" fill="#6A645C" text-anchor="middle">10 ms</text>
+<line x1="858.7" y1="556.0" x2="858.7" y2="794.0" stroke="#E3DDD3"/>
+<text x="858.7" y="810.0" font-size="11" fill="#6A645C" text-anchor="middle">100 ms</text>
+<line x1="952.0" y1="556.0" x2="952.0" y2="794.0" stroke="#E3DDD3"/>
+<text x="952.0" y="810.0" font-size="11" fill="#6A645C" text-anchor="middle">1 s</text>
+<text x="24.0" y="574.0" font-size="13" fill="#23201D">Edge app to N6</text>
+<text x="24.0" y="587.0" font-size="10" fill="#6A645C">app → N6</text>
+<g><title>Edge app to N6 (app → N6): p5 85 µs, median 96 µs, p95 171 µs</title><rect x="392" y="556.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="572.0" y1="573.0" x2="600.5" y2="573.0" stroke="#00a888" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="577.1" cy="573.0" r="7" fill="#00a888" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="577.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">96 µs</text>
+<text x="1156.0" y="577.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">0.50 %</text>
+<text x="24.0" y="608.0" font-size="13" fill="#23201D">Core: UPF</text>
+<text x="24.0" y="621.0" font-size="10" fill="#6A645C">N6 → N3</text>
+<g><title>Core: UPF (N6 → N3): p5 175 µs, median 281 µs, p95 601 µs</title><rect x="392" y="590.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="601.4" y1="607.0" x2="651.4" y2="607.0" stroke="#4a3aa7" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="620.5" cy="607.0" r="7" fill="#4a3aa7" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="611.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">281 µs</text>
+<text x="1156.0" y="611.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">1 %</text>
+<text x="24.0" y="642.0" font-size="13" fill="#23201D">N3 link to the CU</text>
+<text x="24.0" y="655.0" font-size="10" fill="#6A645C">N3 → CU in</text>
+<g><title>N3 link to the CU (N3 → CU in): p5 13 µs, median 47 µs, p95 131 µs</title><rect x="392" y="624.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="497.2" y1="641.0" x2="589.7" y2="641.0" stroke="#257de0" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="548.4" cy="641.0" r="7" fill="#257de0" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="645.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">47 µs</text>
+<text x="1156.0" y="645.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">0.26 %</text>
+<text x="24.0" y="676.0" font-size="13" fill="#23201D">CU: PDCP</text>
+<text x="24.0" y="689.0" font-size="10" fill="#6A645C">CU in → CU out</text>
+<g><title>CU: PDCP (CU in → CU out): p5 1.2 µs, median 12 µs, p95 53 µs</title><rect x="392" y="658.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="399.7" y1="675.0" x2="553.1" y2="675.0" stroke="#257de0" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="493.1" cy="675.0" r="7" fill="#257de0" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="679.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">12 µs</text>
+<text x="1156.0" y="679.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">0.08 %</text>
+<text x="24.0" y="710.0" font-size="13" fill="#23201D">CU sends it on</text>
+<text x="24.0" y="723.0" font-size="10" fill="#6A645C">CU out → F1-U</text>
+<g><title>CU sends it on (CU out → F1-U): p5 2.7 µs, median 13 µs, p95 70 µs</title><rect x="392" y="692.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="431.8" y1="709.0" x2="564.0" y2="709.0" stroke="#257de0" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="497.1" cy="709.0" r="7" fill="#257de0" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="713.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">13 µs</text>
+<text x="1156.0" y="713.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">0.09 %</text>
+<text x="24.0" y="744.0" font-size="13" fill="#23201D">F1-U link and the DU's queue</text>
+<text x="24.0" y="757.0" font-size="10" fill="#6A645C">F1-U → DU first</text>
+<g><title>F1-U link and the DU's queue (F1-U → DU first): p5 12.8 ms, median 13.4 ms, p95 15.1 ms</title><rect x="392" y="726.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="775.2" y1="743.0" x2="782.1" y2="743.0" stroke="#e2621b" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="777.3" cy="743.0" r="7" fill="#e2621b" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="747.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="bold">13.4 ms</text>
+<text x="1156.0" y="747.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="bold">62 %</text>
+<text x="24.0" y="778.0" font-size="13" fill="#23201D">Over the air, to the UE's interface</text>
+<text x="24.0" y="791.0" font-size="10" fill="#6A645C">DU first → UE</text>
+<g><title>Over the air, to the UE's interface (DU first → UE): p5 6.9 ms, median 8.1 ms, p95 8.6 ms</title><rect x="392" y="760.0" width="560" height="34" fill="white" fill-opacity="0"/><line x1="750.3" y1="777.0" x2="759.1" y2="777.0" stroke="#e2621b" stroke-width="5" stroke-opacity="0.35" stroke-linecap="round"/><circle cx="757.0" cy="777.0" r="7" fill="#e2621b" stroke="white" stroke-width="2"/></g>
+<text x="1022.0" y="781.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">8.1 ms</text>
+<text x="1156.0" y="781.0" font-size="13" fill="#23201D" text-anchor="end" font-weight="normal">36 %</text>
+</svg>
