@@ -38,7 +38,7 @@ def test_sections_add_up_and_a_frame_missing_a_point_is_left_out(tmp_path, capsy
 
 def test_a_point_no_tap_covered_joins_its_neighbours(tmp_path):
     at = {s: i * 1000 for i, s in enumerate(UP) if s != "f1u"}
-    rows = [{"dir": "uplink"} | {f"last_{s}": str(at.get(s, "")) for s in UP}] * 3
+    rows = [{"dir": "uplink", **{f"last_{s}": str(at.get(s, "")) for s in UP}}] * 3
     ss, total = delays.sections(rows, "uplink")
     assert [(s["from"], s["to"]) for s in ss][3] == ("du_done", "cu_rx")
     assert ss[3]["name"] == "DU done to CU in"

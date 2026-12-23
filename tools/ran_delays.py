@@ -58,8 +58,17 @@ COLOURS = {
     "core": ("#4a3aa7", "5G core"),
 }
 INK, INK_2, RULE = "#23201D", "#6A645C", "#E3DDD3"
-NAMES = {"app": "app", "ue": "UE", "n3": "N3", "n6": "N6", "f1u": "F1-U"}
-NAMES |= {"du_first": "DU first", "du_done": "DU done", "cu_rx": "CU in", "cu_out": "CU out"}
+NAMES = {
+    "app": "app",
+    "ue": "UE",
+    "du_first": "DU first",
+    "du_done": "DU done",
+    "f1u": "F1-U",
+    "cu_rx": "CU in",
+    "cu_out": "CU out",
+    "n3": "N3",
+    "n6": "N6",
+}
 
 
 def quantile(values: list[float], q: float) -> float:
