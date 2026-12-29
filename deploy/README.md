@@ -30,7 +30,7 @@ lab/             Per-role compose files for the real testbed
   deploy.sh        rsync + build + up, per role
   ran-check.sh     on the DU or CU host: build, metrics transport, collector, admin view
   pkt-tap.yml      the packet tap each of ue, edge, du and cu runs as pkt-tap-<role>, when TRACE_IFACE is set
-  ocudu/           build.sh (the fork's odu and ocu), and the DU and CU config sections mec-cast needs
+  ocudu/           build.sh (the fork's odu and ocu), host-check.sh, and the config files mec-cast adds to the DU's and CU's
   ric/             the near-RT RIC, one of two, side by side (ADR-0010, ADR-0012):
     oran-sc-ric.sh   the O-RAN SC RIC, pinned and run beside the repo
     flexric.sh       FlexRIC, built into mec-cast-flexric (flexric/Dockerfile)

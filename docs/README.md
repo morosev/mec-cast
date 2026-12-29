@@ -81,6 +81,8 @@ near-RT RIC, the xApp and RAN control; no SDR hardware.
 **set up the lab** → [operations/lab-topology.md](operations/lab-topology.md)
 and [deploy/lab/ptp/](../deploy/lab/ptp/README.md)
 
+**put mec-cast's OCUDU build on the lab DU and CU** → [operations/lab-ocudu.md](operations/lab-ocudu.md)
+
 **work with the logging submodule** → [operations/logging-submodule.md](operations/logging-submodule.md)
 
 **build the WebRTC fork** → [guides/building-libwebrtc.md](guides/building-libwebrtc.md)

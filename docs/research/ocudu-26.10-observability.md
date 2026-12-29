@@ -36,6 +36,9 @@ DU or CU. The live check is Phase 0 item 2. Section 11 lists what stays open.
     UHD was not installed. The submodule stayed clean afterwards.
   - **amd64 Ubuntu 24.04 container** with `libuhd-dev`, configure only (`UHD=on`):
     ZeroMQ and UHD were both found. No full x86_64 build has been run yet.
+  - **arm64 Ubuntu 24.04 container** with `libuhd-dev` 4.6.0 (2026-12-29, `UHD=on`,
+    f557ac43ae, 4 jobs, 6 min): `odu` links `libuhd.so.4.6.0`. With an X300 config and
+    no USRP it stops at `Unable to create radio session`.
 - `ENABLE_SCHEDTRACE` fetches FlatBuffers v25.12.19 from GitHub at configure
   time (`lib/scheduler/trace/fbs/CMakeLists.txt`), so the first configure needs network access.
 

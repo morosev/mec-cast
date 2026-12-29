@@ -1001,7 +1001,7 @@ def diagnose(
                     f"{xapp.node_id} is up but the RIC has no E2 node connected "
                     f"(adapter {params.get('adapter') or '?'}).",
                     "Point the DU at the RIC: the DU config's e2: addr <infra host>, "
-                    "bind_addr <DU host>, port 36421 (deploy/lab/ocudu/du.mec-cast.yml). Check "
+                    "bind_addr <DU host>, port 36421 (deploy/lab/ocudu/du.ran-control.yml). Check "
                     f"`bash deploy/lab/ric/{ric_script(params)} status`. Start the RIC before "
                     "the DU; oran-sc-ric also refuses a reconnect for 60 s after a disconnect.",
                     zone=zone_of(xapp),

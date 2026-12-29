@@ -1,0 +1,29 @@
+# RAN control for the lab CU: the slice the E2 PRB quota names. Only for runs
+# with the E2 xApp; tracing does not need it.
+#
+# COPY and EDIT it before use, then pass it after the lab's own config:
+#
+#   ocu -c <the lab's cu.yml> -c cu.mec-cast.yml -c <your copy>
+#
+# It REPLACES the lab's whole supported_tracking_areas list. Set tac and plmn to
+# the lab's own, which the DU's cell_cfg must match; add every other area and
+# slice the CU serves. The RIC names PLMN 00101 (du.ran-control.yml), so on
+# another PLMN the quota needs FlexRIC and its FLEXRIC_SLICE. Change the DU,
+# the core and the subscriber together with this: docs/operations/
+# deploy-manual.md, "The slice RAN control acts on".
+
+# --- The slice RAN control acts on ------------------------------------------
+# The DU's scheduler holds the slice the PRB quota names (du.ran-control.yml,
+# cell_cfg.slicing). The UE's traffic must also LIVE in it, or the cap applies
+# to an empty one: the AMF slice support here and the subscriber's S-NSSAI
+# carry SD 000001 too. All three places: docs/operations/deploy-manual.md,
+# "The slice".
+cu_cp:
+  amf:
+    supported_tracking_areas:
+      - tac: 7                  # the lab's TAC
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+                sd: 1

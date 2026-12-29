@@ -1,0 +1,10 @@
+# Switches the fork's trace exporter on, for the DU and for the CU. Pass it
+# last, after {du,cu}.mec-cast.yml, which hold the address and the port:
+#
+#   odu -c <the lab's du.yml> -c du.mec-cast.yml -c trace.on.yml
+#
+# Leave it out to run with the exporter off: that is the comparison to make
+# before the first campaign (docs/operations/lab-ocudu.md, step 7). An OCUDU
+# without mec-cast's fork refuses the section.
+mec_cast_trace:
+  enabled: true

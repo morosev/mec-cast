@@ -1,0 +1,58 @@
+# RAN control for the lab DU: E2 to the near-RT RIC, and the slice its PRB
+# quota names. Only for runs with the E2 xApp; tracing does not need it.
+#
+# COPY and EDIT it before use (the e2 addresses are examples), then pass it
+# after the lab's own config:
+#
+#   odu -c <the lab's du.yml> -c du.mec-cast.yml -c <your copy>
+#
+# It REPLACES the lab's cell_cfg.slicing. A slice the CU, the core and the
+# subscriber do not share leaves the UE without a PDU session, so change all
+# four together: docs/operations/deploy-manual.md, "The slice RAN control acts
+# on". The CU's half is cu.ran-control.yml.
+
+# --- E2 -> the near-RT RIC on the infra host (deploy/lab/ric) ---------------
+# The xApp's KPM subscription and its PRB-quota control both land here: the
+# DRB metrics and the scheduler are the DU's.
+e2:
+  enable_du_e2: true
+  e2sm_kpm_enabled: true
+  e2sm_rc_enabled: true
+  addr: 10.0.0.10             # INFRA_HOST: where the RIC listens (SCTP 36421), oran-sc-ric or FlexRIC
+  bind_addr: 10.0.0.30        # THIS host's management-LAN address (needed when the RIC is remote)
+  port: 36421
+
+# --- Captures (Phase 0 fixtures) --------------------------------------------
+# E2AP is cheap and stays on. The others are for short capture sessions only:
+# the MAC and RLC captures write every transport block. Files and keys as odu
+# 26.10 registers them (docs/research/ocudu-26.10-observability.md).
+pcap:
+  e2ap_enable: true
+  e2ap_du_filename: /tmp/du_e2ap.pcap
+  # mac_enable: true          # /tmp/du_mac.pcap; mac_type: dlt with more than one antenna
+  # rlc_enable: true          # /tmp/du_rlc.pcap
+  # f1ap_enable: true         # /tmp/du_f1ap.pcap
+  # f1u_enable: true          # /tmp/du_f1u.pcap: GTP-U at the DU's F1-U gateway
+
+# --- The slice RAN control acts on (E2SM-RC slice-level PRB quota) ----------
+# oran-sc-ric's PRB-quota encoder HARD-CODES the slice it names: PLMN 00101,
+# SST 1, SD 0x000001 (xApps/python/lib/e2sm_rc_module.py at the oran-sc-ric.sh pin).
+# On FlexRIC the slice is FLEXRIC_SLICE (deploy/lab/ric/flexric.sh), by default
+# the same one, so the section below serves both RICs.
+# OCUDU matches that S-NSSAI exactly, against a slice configured in the
+# scheduler (cell_cfg.slicing). With no such slice -- no `slicing:` block, or a
+# slice without `sd: 1` -- every control is answered with RIC Control Failure
+# and the admin raises WF_POLICY_NOT_APPLIED. srsRAN matched on SST alone, which
+# is why oran-sc-ric's own reference config gets away without an SD.
+#
+# The UE's traffic must also LIVE in that slice, or the cap applies to an empty
+# one: the CU's AMF slice support (cu.ran-control.yml) and the subscriber's
+# S-NSSAI carry SD 000001 too. All three places:
+# docs/operations/deploy-manual.md, "The slice".
+cell_cfg:
+  slicing:
+    - sst: 1
+      sd: 1
+      sched_cfg:
+        min_prb_policy_ratio: 0     # the policy RAN control rewrites at run time
+        max_prb_policy_ratio: 100

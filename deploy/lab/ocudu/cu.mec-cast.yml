@@ -1,11 +1,18 @@
-# What mec-cast needs from the lab CU's config (OCUDU's `ocu`: CU-CP and CU-UP
-# in one process). MERGE these sections into the lab's CU config; do not run
-# this file on its own. The DU's half is du.mec-cast.yml. The local testbed's
-# deploy/local-5g/cu_zmq.yaml carries the same sections.
+# What mec-cast needs from the lab CU (OCUDU's `ocu`: CU-CP and CU-UP in one
+# process): the metrics, and the trace exporter, off. Not a config of its own:
+# pass it AFTER the lab's own config, which stays as it is:
 #
-# These keys ran on mec-cast's OCUDU fork (26.10, e0db566aac) as `ocu` on the
-# local testbed, split from `odu` over F1 (December 2026): every layer below
-# sent its JSON. Confirm them with `ocu --help` on the lab build.
+#   ocu -c <the lab's cu.yml> -c cu.mec-cast.yml
+#
+# The last -c file wins, key by key, and a list is replaced as a whole. So this
+# file must not name the lab's tracking areas: it once did, and would have
+# replaced the lab's TAC and PLMN with 7 and 00101. The slice for RAN control
+# is in cu.ran-control.yml, trace.on.yml switches the exporter on, and the DU's
+# half is du.mec-cast.yml. How to use them: docs/operations/lab-ocudu.md.
+#
+# These keys ran on mec-cast's OCUDU fork (26.10) as `ocu` on the local
+# testbed, split from `odu` over F1 (December 2026): every layer below sent its
+# JSON.
 
 # --- JSON metrics -> cu-collector (RAN_METRICS_SOURCE=ws) -------------------
 # Rows as the collector names them in ran/schema/metrics.md.
@@ -45,28 +52,12 @@ remote_control:
 #   e1ap_enable: true         # /tmp/cu_e1ap.pcap
 #   ngap_enable: true         # /tmp/cu_ngap.pcap
 
-# --- The slice RAN control acts on ------------------------------------------
-# The DU's scheduler holds the slice the PRB quota names (du.mec-cast.yml,
-# cell_cfg.slicing). The UE's traffic must also LIVE in it, or the cap applies
-# to an empty one: the AMF slice support here and the subscriber's S-NSSAI
-# carry SD 000001 too. All three places: docs/operations/deploy-manual.md,
-# "The slice".
-cu_cp:
-  amf:
-    supported_tracking_areas:
-      - tac: 7                  # the lab's TAC
-        plmn_list:
-          - plmn: "00101"
-            tai_slice_support_list:
-              - sst: 1
-                sd: 1
-
 # --- The mec-cast trace exporter (fork only; ran/trace/format.md) -----------
 # Per-packet records from inside the CU-UP, as UDP datagrams to the collector on
 # this host: the du-/cu-collector keeps them in each run's trace.rtr.zst. The DU
 # sends to 55610 and the CU to 55611, so both can share a host. Off here until
 # the exporter's cost is measured on the lab's real-time DU (on vs off, under
-# full uplink load); enabled: true switches it on.
+# full uplink load); add -c trace.on.yml to switch it on.
 mec_cast_trace:
   enabled: false
   addr: 127.0.0.1

@@ -129,7 +129,7 @@ case "${1:-}" in
     fi
     echo
     echo "FlexRIC up ($(docker inspect -f '{{index .Config.Labels "mec-cast.flexric.ref"}} {{index .Config.Labels "mec-cast.flexric.e2ap"}} {{index .Config.Labels "mec-cast.flexric.kpm"}}' "$IMAGE")). E2 (SCTP) on $FLEXRIC_BIND:36421, E42 on :36422."
-    echo "Point the DU at it — deploy/lab/ocudu/du.mec-cast.yml e2: addr: <this host>, bind_addr: <du host>, port: 36421"
+    echo "Point the DU at it — deploy/lab/ocudu/du.ran-control.yml e2: addr: <this host>, bind_addr: <du host>, port: 36421"
     echo "Start it before the DU: the DU sets up E2 when it starts."
     ;;
   status)

@@ -170,7 +170,7 @@ case "${1:-}" in
     compose up -d --build
     echo
     echo "RIC up at pin ${RIC_PIN:0:12}. E2 (SCTP) on ${RIC_E2_BIND:-0.0.0.0}:36421."
-    echo "Point the DU at it — deploy/lab/ocudu/du.mec-cast.yml e2: addr: <this host>, bind_addr: <du host>, port: 36421"
+    echo "Point the DU at it — deploy/lab/ocudu/du.ran-control.yml e2: addr: <this host>, bind_addr: <du host>, port: 36421"
     echo "The RIC refuses a reconnect within 60 s of a disconnect (E2 SETUP FAILURE): wait."
     ;;
   status)

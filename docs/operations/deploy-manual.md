@@ -546,20 +546,30 @@ before taking it to the lab. That testbed runs `odu` and `ocu` split over F1
 on loopback, each with its collector, as the lab does; the lab's USRP and an
 F1 between two hosts have not run yet.
 
-**1. Configure the DU and the CU.** Merge the sections of
-[`deploy/lab/ocudu/du.mec-cast.yml`](../../deploy/lab/ocudu/du.mec-cast.yml)
-into the DU's config and those of
-[`deploy/lab/ocudu/cu.mec-cast.yml`](../../deploy/lab/ocudu/cu.mec-cast.yml)
-into the CU's:
+**To put mec-cast's own OCUDU build on the DU and CU hosts**, which packet
+tracing needs, follow [lab-ocudu.md](lab-ocudu.md); it covers steps 1 to 3.
+
+**1. Configure the DU and the CU.** Pass mec-cast's files after your own
+config: OCUDU reads several `-c` files, and the last one wins, key by key.
+
+```bash
+odu -c <your du.yml> -c deploy/lab/ocudu/du.mec-cast.yml   # on the DU host
+ocu -c <your cu.yml> -c deploy/lab/ocudu/cu.mec-cast.yml   # on the CU host
+```
+
+They hold the metrics and the trace exporter, which is off. The exporter's
+section is the fork's: remove it from a copy for any other OCUDU. RAN control
+(steps 6 to 8) needs two more files, **copied and edited** for your network:
+[`du.ran-control.yml`](../../deploy/lab/ocudu/du.ran-control.yml) and
+[`cu.ran-control.yml`](../../deploy/lab/ocudu/cu.ran-control.yml). In all:
 
 - `metrics.enable_json`, the metrics layers and `remote_control` (the DU on
-  8001, the CU on 8011), or the commented UDP block for 24.x and older. The
-  CU's keys are marked *verify*: confirm them with `ocu --help`;
-- on the DU, `e2:` pointing at the infra host, and `pcap.e2ap_enable` for
-  the capture;
-- the slice for SST 1 / SD 1: a `cell_cfg.slicing` entry on the DU, and
-  `sd: 1` in the CU's `tai_slice_support_list`. RAN control (step 8) needs
-  it, and the core must match it ([The slice](#the-slice-ran-control-acts-on)).
+  8001, the CU on 8011), or the commented UDP block for 24.x and older;
+- for RAN control, on the DU, `e2:` pointing at the infra host, and
+  `pcap.e2ap_enable` for the capture;
+- for RAN control, the slice for SST 1 / SD 1: a `cell_cfg.slicing` entry on
+  the DU, and `sd: 1` in the CU's `tai_slice_support_list`. The core must
+  match it ([The slice](#the-slice-ran-control-acts-on)).
 
 Restart the CU, then the DU.
 
@@ -768,8 +778,8 @@ slice, or the cap applies to an empty one. That means four places:
 
 | Where | What |
 |---|---|
-| DU | `cell_cfg.slicing: [{sst: 1, sd: 1, sched_cfg: {min_prb_policy_ratio: 0, max_prb_policy_ratio: 100}}]` ([`du.mec-cast.yml`](../../deploy/lab/ocudu/du.mec-cast.yml)) |
-| CU | `cu_cp.amf.supported_tracking_areas[].plmn_list[].tai_slice_support_list: [{sst: 1, sd: 1}]` ([`cu.mec-cast.yml`](../../deploy/lab/ocudu/cu.mec-cast.yml)) |
+| DU | `cell_cfg.slicing: [{sst: 1, sd: 1, sched_cfg: {min_prb_policy_ratio: 0, max_prb_policy_ratio: 100}}]` ([`du.ran-control.yml`](../../deploy/lab/ocudu/du.ran-control.yml)) |
+| CU | `cu_cp.amf.supported_tracking_areas[].plmn_list[].tai_slice_support_list: [{sst: 1, sd: 1}]` ([`cu.ran-control.yml`](../../deploy/lab/ocudu/cu.ran-control.yml)) |
 | Core (Open5GS) | `sd: 000001` under every `sst: 1`: the AMF's `plmn_support.s_nssai`, and the NSSF and SMF slice entries if present (`/etc/open5gs/*.yaml` on a package install). Restart the core |
 | Subscriber | WebUI → the UE's IMSI → slice SST 1, SD `000001` |
 
